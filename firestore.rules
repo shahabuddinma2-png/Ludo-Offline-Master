@@ -1,0 +1,824 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isPrimaryAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'shahabuddinma2@gmail.com';
+    }
+
+    function callerUserPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function callerExists() {
+      return isSignedIn() && exists(callerUserPath());
+    }
+
+    function callerData() {
+      return get(callerUserPath()).data;
+    }
+
+    function isAdmin() {
+      return isPrimaryAdmin() || (
+        callerExists()
+        && ('role' in callerData())
+        && callerData().role == 'admin'
+        && (!('isBlocked' in callerData()) || callerData().isBlocked != true)
+      );
+    }
+
+    function isActiveSubAdmin() {
+      return callerExists()
+        && ('subAdminUntil' in callerData())
+        && callerData().subAdminUntil is int
+        && callerData().subAdminUntil > request.time.toMillis()
+        && (!('isBlocked' in callerData()) || callerData().isBlocked != true);
+    }
+
+    function isNotBlocked() {
+      return !callerExists()
+        || !('isBlocked' in callerData())
+        || callerData().isBlocked != true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidRoomCode(id) {
+      return id is string && id.size() == 6 && id.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function safeCoins(data) {
+      return ('coins' in data && data.coins is int && data.coins >= 0) ? data.coins : 0;
+    }
+
+    function safeStake(data) {
+      return ('activeStake' in data && data.activeStake is int && data.activeStake >= 0) ? data.activeStake : 0;
+    }
+
+    function safeMatchesPlayed(data) {
+      return ('matchesPlayed' in data && data.matchesPlayed is int && data.matchesPlayed >= 0) ? data.matchesPlayed : 0;
+    }
+
+    function safeWins(data) {
+      return ('wins' in data && data.wins is int && data.wins >= 0) ? data.wins : 0;
+    }
+
+    function safeEntryFee(data) {
+      return ('entryFee' in data) ? data.entryFee : 0;
+    }
+
+    function safeClaimedCount(data) {
+      return ('prizeClaimedUids' in data) ? data.prizeClaimedUids.size() : 0;
+    }
+
+    function safeConsumedDiceSeq(data) {
+      return ('consumedDiceSeq' in data && data.consumedDiceSeq is int && data.consumedDiceSeq >= 0) ? data.consumedDiceSeq : 0;
+    }
+
+    function isValidUserDiceRule(rule) {
+      return rule is map
+        && rule.keys().hasOnly([
+          'nextDice',
+          'nextDiceSeq',
+          'blockSixes',
+          'boostSixes',
+          'makeWinner'
+        ])
+        && (!('nextDice' in rule) || rule.nextDice == null || (rule.nextDice is int && rule.nextDice >= 1 && rule.nextDice <= 6))
+        && (!('nextDiceSeq' in rule) || (rule.nextDiceSeq is int && rule.nextDiceSeq >= 0 && rule.nextDiceSeq <= 1000000000))
+        && (!('blockSixes' in rule) || rule.blockSixes is bool)
+        && (!('boostSixes' in rule) || rule.boostSixes is bool)
+        && (!('makeWinner' in rule) || rule.makeWinner is bool);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'matchesPlayed', 'wins'])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'accountHandle',
+          'matchesPlayed',
+          'wins',
+          'coins',
+          'activeStake',
+          'role',
+          'isBlocked',
+          'isOnline',
+          'subAdminUntil',
+          'devicePlatform',
+          'userAgent',
+          'lastLoginAt',
+          'diceRule',
+          'consumedDiceSeq',
+          'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && (!('accountHandle' in data) || (data.accountHandle is string && data.accountHandle.size() <= 80))
+        && data.matchesPlayed is int
+        && data.matchesPlayed >= 0
+        && data.wins is int
+        && data.wins >= 0
+        && (!('coins' in data) || (data.coins is int && data.coins >= 0 && data.coins <= 2000000000))
+        && (!('activeStake' in data) || (data.activeStake is int && data.activeStake >= 0 && data.activeStake <= 2000000000))
+        && (!('role' in data) || data.role in ['player', 'admin'])
+        && (!('isBlocked' in data) || data.isBlocked is bool)
+        && (!('isOnline' in data) || data.isOnline is bool)
+        && (!('subAdminUntil' in data) || (data.subAdminUntil is int && data.subAdminUntil >= 0))
+        && (!('devicePlatform' in data) || data.devicePlatform in ['mobile', 'desktop'])
+        && (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 240))
+        && (!('lastLoginAt' in data) || data.lastLoginAt == request.time || data.lastLoginAt is timestamp)
+        && (!('diceRule' in data) || isValidUserDiceRule(data.diceRule))
+        && (!('consumedDiceSeq' in data) || (data.consumedDiceSeq is int && data.consumedDiceSeq >= 0 && data.consumedDiceSeq <= 1000000000))
+        && (!('updatedAt' in data) || data.updatedAt == request.time || data.updatedAt is timestamp);
+    }
+
+    function isValidShopConfig(data) {
+      return data.keys().hasAll(['packAmounts', 'paymentInstructions', 'updatedAt'])
+        && data.keys().hasOnly([
+          'packAmounts',
+          'paymentInstructions',
+          'bkashNumber',
+          'nagadNumber',
+          'rocketNumber',
+          'coinRate',
+          'updatedAt'
+        ])
+        && data.packAmounts is list
+        && data.packAmounts.size() >= 1
+        && data.packAmounts.size() <= 10
+        && data.packAmounts[0] is int
+        && data.packAmounts[0] >= 1
+        && data.paymentInstructions is string
+        && data.paymentInstructions.size() <= 300
+        && (!('bkashNumber' in data) || (data.bkashNumber is string && data.bkashNumber.size() <= 30))
+        && (!('nagadNumber' in data) || (data.nagadNumber is string && data.nagadNumber.size() <= 30))
+        && (!('rocketNumber' in data) || (data.rocketNumber is string && data.rocketNumber.size() <= 30))
+        && (!('coinRate' in data) || (data.coinRate is number && data.coinRate >= 0 && data.coinRate <= 1000000))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCoinRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'userName',
+          'amount',
+          'note',
+          'status',
+          'adminNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'userName',
+          'amount',
+          'paymentMethod',
+          'senderNumber',
+          'txId',
+          'screenshotUrl',
+          'note',
+          'status',
+          'adminNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id == requestId
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.userName is string
+        && data.userName.size() >= 1
+        && data.userName.size() <= 40
+        && data.amount is int
+        && data.amount >= 1
+        && data.amount <= 1000000000
+        && (!('paymentMethod' in data) || data.paymentMethod in ['bkash', 'nagad', 'rocket', 'other'])
+        && (!('senderNumber' in data) || (data.senderNumber is string && data.senderNumber.size() <= 30))
+        && (!('txId' in data) || (data.txId is string && data.txId.size() <= 60))
+        && (!('screenshotUrl' in data) || (data.screenshotUrl is string && data.screenshotUrl.size() <= 500))
+        && data.note is string
+        && data.note.size() <= 120
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.adminNote is string
+        && data.adminNote.size() <= 120
+        && data.reviewedBy is string
+        && data.reviewedBy.size() <= 128
+        && (!('createdAt' in data) || data.createdAt == request.time || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt == request.time || data.updatedAt is timestamp);
+    }
+
+    function isValidWithdrawRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'userName',
+          'amount',
+          'bdtAmount',
+          'paymentMethod',
+          'accountNumber',
+          'status',
+          'adminNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'userName',
+          'amount',
+          'bdtAmount',
+          'paymentMethod',
+          'accountNumber',
+          'status',
+          'adminNote',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id == requestId
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.userName is string
+        && data.userName.size() >= 1
+        && data.userName.size() <= 40
+        && data.amount is int
+        && data.amount >= 1
+        && data.amount <= 1000000000
+        && data.bdtAmount is number
+        && data.bdtAmount >= 0
+        && data.bdtAmount <= 10000000000
+        && data.paymentMethod in ['bkash', 'nagad', 'rocket']
+        && data.accountNumber is string
+        && data.accountNumber.size() >= 6
+        && data.accountNumber.size() <= 30
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.adminNote is string
+        && data.adminNote.size() <= 120
+        && data.reviewedBy is string
+        && data.reviewedBy.size() <= 128
+        && (!('createdAt' in data) || data.createdAt == request.time || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt == request.time || data.updatedAt is timestamp);
+    }
+
+    function isValidSeatEntry(seat) {
+      return seat is map
+        && seat.keys().hasAll(['uid', 'name', 'tokenColor', 'tokenStyle', 'active'])
+        && seat.keys().hasOnly(['uid', 'name', 'tokenColor', 'tokenStyle', 'active'])
+        && (seat.uid == null || isValidId(seat.uid))
+        && seat.name is string
+        && seat.name.size() >= 1
+        && seat.name.size() <= 40
+        && seat.tokenColor in ['red', 'green', 'yellow', 'blue', 'purple']
+        && seat.tokenStyle is string
+        && seat.tokenStyle.size() >= 1
+        && seat.tokenStyle.size() <= 30
+        && seat.active is bool;
+    }
+
+    function isValidSeats(seats) {
+      return seats is map
+        && seats.keys().hasAll(['red', 'green', 'yellow', 'blue'])
+        && seats.keys().hasOnly(['red', 'green', 'yellow', 'blue'])
+        && isValidSeatEntry(seats.red)
+        && isValidSeatEntry(seats.green)
+        && isValidSeatEntry(seats.yellow)
+        && isValidSeatEntry(seats.blue);
+    }
+
+    function preservesExistingSeatsOnJoin(incSeats, extSeats) {
+      return (extSeats.red.uid == null || incSeats.red.uid == extSeats.red.uid)
+        && (extSeats.green.uid == null || incSeats.green.uid == extSeats.green.uid)
+        && (extSeats.yellow.uid == null || incSeats.yellow.uid == extSeats.yellow.uid)
+        && (extSeats.blue.uid == null || incSeats.blue.uid == extSeats.blue.uid);
+    }
+
+    function onlyRemovesSelfSeatOnLeave(incSeats, extSeats, uid) {
+      return (extSeats.red.uid == uid || incSeats.red.uid == extSeats.red.uid)
+        && (extSeats.green.uid == uid || incSeats.green.uid == extSeats.green.uid)
+        && (extSeats.yellow.uid == uid || incSeats.yellow.uid == extSeats.yellow.uid)
+        && (extSeats.blue.uid == uid || incSeats.blue.uid == extSeats.blue.uid);
+    }
+
+    function isValidMatchObj(m) {
+      return m is map
+        && m.keys().hasAll([
+          'activeOrder',
+          'currentTurnIndex',
+          'phase',
+          'tokens',
+          'diceValue',
+          'lastDiceByPlayer',
+          'consecutiveSixes',
+          'winners',
+          'winningTeam',
+          'stats',
+          'turnCount',
+          'lastEventText',
+          'threeSixesForfeit',
+          'autoMoveSingle'
+        ])
+        && m.keys().hasOnly([
+          'activeOrder',
+          'currentTurnIndex',
+          'phase',
+          'tokens',
+          'diceValue',
+          'lastDiceByPlayer',
+          'consecutiveSixes',
+          'winners',
+          'winningTeam',
+          'stats',
+          'turnCount',
+          'lastEventText',
+          'threeSixesForfeit',
+          'autoMoveSingle',
+          'lastControlSeq'
+        ])
+        && m.activeOrder is list
+        && m.activeOrder.size() >= 2
+        && m.activeOrder.size() <= 4
+        && m.activeOrder[0] is string
+        && m.currentTurnIndex is int
+        && m.currentTurnIndex >= 0
+        && m.currentTurnIndex < m.activeOrder.size()
+        && m.phase in ['WAIT_ROLL', 'ROLLING', 'WAIT_MOVE', 'ANIMATING', 'GAME_OVER']
+        && m.tokens is map
+        && m.tokens.keys().hasOnly(['red', 'green', 'yellow', 'blue'])
+        && (m.diceValue == null || (m.diceValue is int && m.diceValue >= 1 && m.diceValue <= 6))
+        && m.lastDiceByPlayer is map
+        && m.lastDiceByPlayer.keys().hasOnly(['red', 'green', 'yellow', 'blue'])
+        && m.consecutiveSixes is int
+        && m.consecutiveSixes >= 0
+        && m.consecutiveSixes <= 100
+        && m.winners is list
+        && m.winners.size() <= 4
+        && (m.winningTeam == null || m.winningTeam in ['A', 'B'])
+        && m.stats is map
+        && m.stats.keys().hasOnly(['red', 'green', 'yellow', 'blue'])
+        && m.turnCount is int
+        && m.turnCount >= 1
+        && m.lastEventText is string
+        && m.lastEventText.size() <= 120
+        && m.threeSixesForfeit is bool
+        && m.autoMoveSingle is bool
+        && (!('lastControlSeq' in m) || (m.lastControlSeq is map && m.lastControlSeq.keys().hasOnly(['red', 'green', 'yellow', 'blue'])));
+    }
+
+    function isValidAdminControl(ctrl) {
+      return ctrl is map
+        && ctrl.keys().hasOnly([
+          'forcedDice',
+          'favoredColor',
+          'winProbabilityBias',
+          'blockedSixColors',
+          'boostedSixColors'
+        ])
+        && (!('forcedDice' in ctrl) || (ctrl.forcedDice is map && ctrl.forcedDice.keys().hasOnly(['red', 'green', 'yellow', 'blue'])))
+        && (!('favoredColor' in ctrl) || ctrl.favoredColor == null || ctrl.favoredColor in ['red', 'green', 'yellow', 'blue'])
+        && (!('winProbabilityBias' in ctrl) || (ctrl.winProbabilityBias is int && ctrl.winProbabilityBias >= 0 && ctrl.winProbabilityBias <= 100))
+        && (!('blockedSixColors' in ctrl) || (ctrl.blockedSixColors is list && ctrl.blockedSixColors.size() <= 4))
+        && (!('boostedSixColors' in ctrl) || (ctrl.boostedSixColors is list && ctrl.boostedSixColors.size() <= 4));
+    }
+
+    function isValidRoom(data, roomId) {
+      return data.keys().hasAll([
+          'roomCode',
+          'hostUid',
+          'status',
+          'gameMode',
+          'maxPlayers',
+          'memberUids',
+          'seats',
+          'match'
+        ])
+        && data.keys().hasOnly([
+          'roomCode',
+          'hostUid',
+          'status',
+          'gameMode',
+          'maxPlayers',
+          'entryFee',
+          'prizeClaimedUids',
+          'memberUids',
+          'seats',
+          'match',
+          'adminControl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidRoomCode(data.roomCode)
+        && data.roomCode == roomId
+        && isValidId(data.hostUid)
+        && data.status in ['waiting', 'playing', 'finished']
+        && data.gameMode in ['solo-2', 'solo-3', 'solo-4', 'team-2v2']
+        && data.maxPlayers is int
+        && data.maxPlayers >= 2
+        && data.maxPlayers <= 4
+        && (!('entryFee' in data) || (data.entryFee is int && data.entryFee >= 0 && data.entryFee <= 1000000000))
+        && (!('prizeClaimedUids' in data) || (data.prizeClaimedUids is list && data.prizeClaimedUids.size() <= 4))
+        && data.memberUids is list
+        && data.memberUids.size() >= 1
+        && data.memberUids.size() <= data.maxPlayers
+        && data.memberUids[0] is string
+        && isValidId(data.memberUids[0])
+        && isValidSeats(data.seats)
+        && isValidMatchObj(data.match)
+        && (!('adminControl' in data) || isValidAdminControl(data.adminControl))
+        && (!('createdAt' in data) || data.createdAt == request.time || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt == request.time || data.updatedAt is timestamp);
+    }
+
+    function isValidLiveSession(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'gameType',
+          'gameMode',
+          'status',
+          'seats',
+          'match',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'accountHandle',
+          'gameType',
+          'gameMode',
+          'status',
+          'stake',
+          'seats',
+          'match',
+          'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && (!('accountHandle' in data) || (data.accountHandle is string && data.accountHandle.size() <= 80))
+        && data.gameType == 'cpu'
+        && data.gameMode in ['solo-2', 'solo-3', 'solo-4', 'team-2v2']
+        && data.status in ['playing', 'finished']
+        && (!('stake' in data) || (data.stake is int && data.stake >= 0 && data.stake <= 1000000000))
+        && isValidSeats(data.seats)
+        && isValidMatchObj(data.match)
+        && data.updatedAt == request.time;
+    }
+
+    function isRoomWinner(room, uid) {
+      return (room.match.winningTeam == null && room.match.winners.size() >= 1 && room.seats[room.match.winners[0]].uid == uid)
+        || (room.match.winningTeam == 'A' && (room.seats.red.uid == uid || room.seats.yellow.uid == uid))
+        || (room.match.winningTeam == 'B' && (room.seats.green.uid == uid || room.seats.blue.uid == uid));
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (!('coins' in incoming()) || incoming().coins == 0)
+        && (!('activeStake' in incoming()) || incoming().activeStake == 0)
+        && (!('role' in incoming()) || incoming().role == 'player')
+        && (!('isBlocked' in incoming()) || incoming().isBlocked == false)
+        && (!('subAdminUntil' in incoming()) || incoming().subAdminUntil == 0)
+        && (!('diceRule' in incoming()))
+        && (!('consumedDiceSeq' in incoming()) || incoming().consumedDiceSeq == 0)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (!('uid' in existing()) || incoming().uid == existing().uid)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'uid',
+              'displayName',
+              'accountHandle',
+              'matchesPlayed',
+              'wins',
+              'coins',
+              'activeStake',
+              'role',
+              'isBlocked',
+              'isOnline',
+              'subAdminUntil',
+              'devicePlatform',
+              'userAgent',
+              'lastLoginAt',
+              'diceRule',
+              'consumedDiceSeq',
+              'updatedAt'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
+              'displayName',
+              'accountHandle',
+              'matchesPlayed',
+              'wins',
+              'coins',
+              'activeStake',
+              'role',
+              'isBlocked',
+              'isOnline',
+              'subAdminUntil',
+              'devicePlatform',
+              'userAgent',
+              'lastLoginAt',
+              'diceRule',
+              'consumedDiceSeq',
+              'updatedAt'
+            ])
+          )
+          ||
+          (
+            isOwner(userId)
+            && isNotBlocked()
+            && incoming().matchesPlayed >= safeMatchesPlayed(existing())
+            && incoming().wins >= safeWins(existing())
+            && safeCoins(incoming()) + safeStake(incoming()) <= safeCoins(existing()) + safeStake(existing()) * 4
+            && safeStake(incoming()) <= safeCoins(existing()) + safeStake(existing())
+            && (!('consumedDiceSeq' in incoming()) || incoming().consumedDiceSeq >= safeConsumedDiceSeq(existing()))
+            && (!('role' in existing()) || !(existing().role in ['player', 'admin']) || (('role' in incoming()) && incoming().role == existing().role))
+            && (!('isBlocked' in existing()) || !(existing().isBlocked is bool) || (('isBlocked' in incoming()) && incoming().isBlocked == existing().isBlocked))
+            && (!('subAdminUntil' in existing()) || !(existing().subAdminUntil is int && existing().subAdminUntil >= 0) || (('subAdminUntil' in incoming()) && incoming().subAdminUntil == existing().subAdminUntil))
+            && (!('diceRule' in existing()) || !(existing().diceRule is map) || (('diceRule' in incoming()) && incoming().diceRule == existing().diceRule))
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'uid',
+              'displayName',
+              'accountHandle',
+              'matchesPlayed',
+              'wins',
+              'coins',
+              'activeStake',
+              'isOnline',
+              'devicePlatform',
+              'userAgent',
+              'lastLoginAt',
+              'consumedDiceSeq',
+              'updatedAt'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
+              'displayName',
+              'accountHandle',
+              'matchesPlayed',
+              'wins',
+              'coins',
+              'activeStake',
+              'isOnline',
+              'devicePlatform',
+              'userAgent',
+              'lastLoginAt',
+              'consumedDiceSeq',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    match /admins/{adminUid} {
+      allow read, write: if false;
+    }
+
+    match /shopConfig/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(configId) && configId == 'default' && isAdmin() && isValidShopConfig(incoming());
+      allow update: if isValidId(configId) && configId == 'default' && isAdmin() && isValidShopConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /coinRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId)
+        && isSignedIn()
+        && isNotBlocked()
+        && isValidCoinRequest(incoming(), requestId)
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && isValidCoinRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().userName == existing().userName
+        && incoming().amount == existing().amount
+        && incoming().note == existing().note
+        && incoming().createdAt == existing().createdAt
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected']
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminNote',
+          'reviewedBy',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /withdrawRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId)
+        && isSignedIn()
+        && isNotBlocked()
+        && isValidWithdrawRequest(incoming(), requestId)
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && isValidWithdrawRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().userName == existing().userName
+        && incoming().amount == existing().amount
+        && incoming().bdtAmount == existing().bdtAmount
+        && incoming().paymentMethod == existing().paymentMethod
+        && incoming().accountNumber == existing().accountNumber
+        && incoming().createdAt == existing().createdAt
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected']
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminNote',
+          'reviewedBy',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isValidRoomCode(roomId)
+        && isSignedIn()
+        && (
+          resource == null
+          || existing().status == 'waiting'
+          || request.auth.uid in existing().memberUids
+          || isAdmin()
+          || (isActiveSubAdmin() && existing().hostUid == request.auth.uid)
+        );
+
+      allow list: if isSignedIn()
+        && (
+          request.auth.uid in resource.data.memberUids
+          || isAdmin()
+          || (isActiveSubAdmin() && resource.data.hostUid == request.auth.uid)
+        );
+
+      allow create: if isValidRoomCode(roomId)
+        && isSignedIn()
+        && isNotBlocked()
+        && isValidRoom(incoming(), roomId)
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().memberUids.size() == 1
+        && incoming().memberUids[0] == request.auth.uid
+        && (!('prizeClaimedUids' in incoming()) || incoming().prizeClaimedUids.size() == 0);
+
+      allow update: if isValidRoomCode(roomId)
+        && isSignedIn()
+        && isValidRoom(incoming(), roomId)
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostUid == existing().hostUid
+        && incoming().gameMode == existing().gameMode
+        && incoming().maxPlayers == existing().maxPlayers
+        && safeEntryFee(incoming()) == safeEntryFee(existing())
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && (
+          (
+            isNotBlocked()
+            && existing().status == 'waiting'
+            && incoming().status == 'waiting'
+            && !(request.auth.uid in existing().memberUids)
+            && existing().memberUids.size() < existing().maxPlayers
+            && incoming().memberUids.size() == existing().memberUids.size() + 1
+            && request.auth.uid in incoming().memberUids
+            && incoming().memberUids.hasAll(existing().memberUids)
+            && preservesExistingSeatsOnJoin(incoming().seats, existing().seats)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'seats', 'updatedAt'])
+          )
+          ||
+          (
+            existing().status == 'waiting'
+            && incoming().status == 'waiting'
+            && request.auth.uid in existing().memberUids
+            && request.auth.uid != existing().hostUid
+            && !(request.auth.uid in incoming().memberUids)
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && existing().memberUids.hasAll(incoming().memberUids)
+            && onlyRemovesSelfSeatOnLeave(incoming().seats, existing().seats, request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'seats', 'updatedAt'])
+          )
+          ||
+          (
+            existing().status == 'waiting'
+            && incoming().status == 'waiting'
+            && request.auth.uid in existing().memberUids
+            && preservesExistingSeatsOnJoin(incoming().seats, existing().seats)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['seats', 'updatedAt'])
+          )
+          ||
+          (
+            isNotBlocked()
+            && existing().status == 'waiting'
+            && incoming().status == 'playing'
+            && request.auth.uid == existing().hostUid
+            && existing().memberUids.size() >= 2
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seats', 'match', 'updatedAt'])
+          )
+          ||
+          (
+            isNotBlocked()
+            && existing().status == 'playing'
+            && (incoming().status == 'playing' || incoming().status == 'finished')
+            && request.auth.uid in existing().memberUids
+            && existing().seats[existing().match.activeOrder[existing().match.currentTurnIndex]].uid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'match', 'updatedAt'])
+          )
+          ||
+          (
+            existing().status == 'finished'
+            && incoming().status == 'finished'
+            && request.auth.uid in existing().memberUids
+            && isRoomWinner(existing(), request.auth.uid)
+            && (!('prizeClaimedUids' in existing()) || !(request.auth.uid in existing().prizeClaimedUids))
+            && 'prizeClaimedUids' in incoming()
+            && incoming().prizeClaimedUids.size() == safeClaimedCount(existing()) + 1
+            && request.auth.uid in incoming().prizeClaimedUids
+            && (!('prizeClaimedUids' in existing()) || incoming().prizeClaimedUids.hasAll(existing().prizeClaimedUids))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['prizeClaimedUids', 'updatedAt'])
+          )
+          ||
+          (
+            (isAdmin() || (isActiveSubAdmin() && existing().hostUid == request.auth.uid))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['adminControl', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidRoomCode(roomId)
+        && isSignedIn()
+        && existing().hostUid == request.auth.uid
+        && existing().status == 'waiting';
+    }
+
+    match /liveSessions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isNotBlocked()
+        && isValidLiveSession(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isNotBlocked()
+        && isValidLiveSession(incoming(), userId)
+        && incoming().uid == existing().uid;
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+  }
+}

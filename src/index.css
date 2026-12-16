@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Anek Bangla", system-ui, -apple-system, sans-serif;
+    --font-sans: "Hind Siliguri", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes dice-tumble {
+  0% {
+    transform: perspective(360px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);
+  }
+  25% {
+    transform: perspective(360px) rotateX(24deg) rotateY(-28deg) rotateZ(-14deg) scale(1.13) translateY(-6px);
+  }
+  50% {
+    transform: perspective(360px) rotateX(-22deg) rotateY(26deg) rotateZ(18deg) scale(1.18) translateY(-9px);
+  }
+  75% {
+    transform: perspective(360px) rotateX(18deg) rotateY(16deg) rotateZ(-10deg) scale(1.08) translateY(-4px);
+  }
+  100% {
+    transform: perspective(360px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1) translateY(0);
+  }
+}
+
+@keyframes token-hop {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  45% {
+    transform: translate(-50%, -72%) scale(1.16);
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes playable-beacon {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.35;
+  }
+}
+
+@keyframes capture-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-20px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(380px) rotate(420deg);
+    opacity: 0;
+  }
+}
+
+.animate-dice-tumble {
+  animation: dice-tumble 0.48s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-token-hop {
+  animation: token-hop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-playable-beacon {
+  animation: playable-beacon 1.25s ease-in-out infinite;
+}
+
+.animate-capture-ring {
+  animation: capture-ring 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-confetti-fall {
+  animation: confetti-fall 2.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dice-tumble,
+  .animate-token-hop,
+  .animate-playable-beacon,
+  .animate-capture-ring,
+  .animate-confetti-fall {
+    animation: none !important;
+  }
+}

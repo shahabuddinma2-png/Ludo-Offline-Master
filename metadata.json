@@ -1,0 +1,8 @@
+{
+  "name": "Ludo Mahal — লুডু মহল",
+  "description": "অফলাইন ২, ৩ ও ৪ জনের লুডু বোর্ড গেম — বন্ধুদের সাথে বা কম্পিউটারের বিরুদ্ধে খেলার জন্য একাধিক থিম, আধুনিক অ্যানিমেশন ও সাউন্ড এফেক্ট সহ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

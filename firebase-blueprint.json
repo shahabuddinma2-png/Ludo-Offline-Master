@@ -1,0 +1,420 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player profile, coin wallet, role, timed sub-admin control access, block status, and device login metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "accountHandle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "matchesPlayed": {
+          "type": "integer"
+        },
+        "wins": {
+          "type": "integer"
+        },
+        "coins": {
+          "type": "integer"
+        },
+        "activeStake": {
+          "type": "integer"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["player", "admin"]
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "subAdminUntil": {
+          "type": "integer"
+        },
+        "devicePlatform": {
+          "type": "string",
+          "enum": ["mobile", "desktop"]
+        },
+        "userAgent": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "diceRule": {
+          "type": "object",
+          "description": "Admin-only remote dice and winner control rules pre-set or applied to this user."
+        },
+        "consumedDiceSeq": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "matchesPlayed", "wins", "updatedAt"]
+    },
+    "ShopConfig": {
+      "title": "ShopConfig",
+      "description": "Admin-managed Coin Shop pack amounts, bKash/Nagad/Rocket numbers, coin rate, and payment instructions.",
+      "type": "object",
+      "properties": {
+        "packAmounts": {
+          "type": "array",
+          "description": "Up to 10 suggested coin pack amounts configured by Admin."
+        },
+        "paymentInstructions": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "bkashNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "nagadNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "rocketNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "coinRate": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["packAmounts", "paymentInstructions", "updatedAt"]
+    },
+    "CoinRequest": {
+      "title": "CoinRequest",
+      "description": "Deposit / coin purchase request with sender number, TxID, and receipt screenshot link submitted to Admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bkash", "nagad", "rocket", "other"]
+        },
+        "senderNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "txId": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "screenshotUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "userName",
+        "amount",
+        "note",
+        "status",
+        "adminNote",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WithdrawRequest": {
+      "title": "WithdrawRequest",
+      "description": "Player coin-to-cash withdrawal request with escrow deduction and automatic refund on Admin rejection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "bdtAmount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bkash", "nagad", "rocket"]
+        },
+        "accountNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "userName",
+        "amount",
+        "bdtAmount",
+        "paymentMethod",
+        "accountNumber",
+        "status",
+        "adminNote",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OnlineRoom": {
+      "title": "OnlineRoom",
+      "description": "Real-time 2, 3, or 4 player Ludo room with seat assignments, optional coin entry fee, live admin/sub-admin dice controls, and match state.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "finished"]
+        },
+        "gameMode": {
+          "type": "string",
+          "enum": ["solo-2", "solo-3", "solo-4", "team-2v2"]
+        },
+        "maxPlayers": {
+          "type": "integer"
+        },
+        "entryFee": {
+          "type": "integer"
+        },
+        "prizeClaimedUids": {
+          "type": "array",
+          "description": "Bounded list of winner UIDs that have already claimed their room prize."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list of up to 4 member UIDs currently in the room."
+        },
+        "seats": {
+          "type": "object",
+          "description": "Seat assignments keyed by red, green, yellow, and blue."
+        },
+        "match": {
+          "type": "object",
+          "description": "Synchronized Ludo match state including token steps, active turn, dice value, winners, and stats."
+        },
+        "adminControl": {
+          "type": "object",
+          "description": "Live Force Dice, blockedSixColors, boostedSixColors, and Winner controls set by Admin or timed Sub-Admin host."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "status",
+        "gameMode",
+        "maxPlayers",
+        "memberUids",
+        "seats",
+        "match",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveSession": {
+      "title": "LiveSession",
+      "description": "Real-time state of an active Online vs Computer Ludo match synced for Admin live screen monitoring.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "accountHandle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "gameType": {
+          "type": "string",
+          "enum": ["cpu"]
+        },
+        "gameMode": {
+          "type": "string",
+          "enum": ["solo-2", "solo-3", "solo-4", "team-2v2"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["playing", "finished"]
+        },
+        "stake": {
+          "type": "integer"
+        },
+        "seats": {
+          "type": "object",
+          "description": "Seat assignments keyed by red, green, yellow, and blue."
+        },
+        "match": {
+          "type": "object",
+          "description": "Synchronized Ludo match state including token steps, active turn, dice value, winners, and stats."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "gameType",
+        "gameMode",
+        "status",
+        "seats",
+        "match",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only and Admin-managed player profile, coin wallet, diceRule remote control, access roles, and device telemetry."
+    },
+    "/shopConfig/{configId}": {
+      "schema": { "$ref": "#/entities/ShopConfig" },
+      "description": "Admin-managed Coin Shop pack amounts, MFS numbers, coin rate, and payment instructions."
+    },
+    "/coinRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/CoinRequest" },
+      "description": "Deposit / coin purchase requests submitted by players for Admin approval."
+    },
+    "/withdrawRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/WithdrawRequest" },
+      "description": "Coin withdrawal requests submitted by players with automatic refund on Admin rejection."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/OnlineRoom" },
+      "description": "Online multiplayer Ludo rooms keyed by 6-character uppercase room code."
+    },
+    "/liveSessions/{userId}": {
+      "schema": { "$ref": "#/entities/LiveSession" },
+      "description": "Real-time Online vs Computer sessions keyed by player UID for Admin live monitoring."
+    }
+  }
+}
