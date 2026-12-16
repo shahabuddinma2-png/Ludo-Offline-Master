@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+android/
+release-apks/
+capacitor.config.json

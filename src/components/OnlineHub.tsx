@@ -699,7 +699,7 @@ export const OnlineHub: React.FC<OnlineHubProps> = ({
     const isTeamMode = activeRoom.gameMode === 'team-2v2';
     const joinedCount = activeRoom.memberUids.length;
     const canStart = isHost && joinedCount >= 2;
-    const inviteUrl = `${window.location.origin}/?room=${activeRoom.roomCode}`;
+    const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${activeRoom.roomCode}`;
 
     return (
       <div className="max-w-3xl mx-auto space-y-5">

@@ -279,6 +279,9 @@ export default function App() {
   } | null>(null);
 
   const [remoteControllerMode, setRemoteControllerMode] = useState<boolean>(() => {
+    if (import.meta.env.VITE_APP_MODE === 'remote') {
+      return true;
+    }
     try {
       return new URLSearchParams(window.location.search).get('mode') === 'remote';
     } catch {
@@ -2776,7 +2779,7 @@ export default function App() {
                 const isHost = activeRoom.hostUid === authUser.uid;
                 const joinedCount = activeRoom.memberUids.length;
                 const canStart = isHost && joinedCount >= 2;
-                const inviteUrl = `${window.location.origin}/?room=${activeRoom.roomCode}`;
+                const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${activeRoom.roomCode}`;
                 const mySeatColor = seatOrder.find(
                   (c) => activeRoom.seats[c].uid === authUser.uid
                 );
