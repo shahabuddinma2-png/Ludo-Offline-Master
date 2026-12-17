@@ -83,22 +83,28 @@ jobs:
           ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../release-apks/LudoMahal-Remote.apk
 
-      - name: Upload APKs to GitHub Actions Artifacts
+      - name: Upload Main Game APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ludo-mahal-apks
-          path: release-apks/*.apk
+          name: ludo-mahal-game-apk
+          path: release-apks/LudoMahal-Game.apk
 
-      - name: Publish APKs to GitHub Releases
+      - name: Upload Remote Control APK Artifact (Owner Actions Only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ludo-mahal-remote-apk
+          path: release-apks/LudoMahal-Remote.apk
+
+      - name: Publish Public Game APK to GitHub Releases
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view latest-apks >/dev/null 2>&1 || \
             gh release create latest-apks \
-              --title "Ludo Mahal APKs (Game & Remote)" \
-              --notes "Direct Android APK downloads built on GitHub: LudoMahal-Game.apk (Main Game) and LudoMahal-Remote.apk (Remote Control)."
+              --title "Ludo Mahal Android APK" \
+              --notes "Download LudoMahal-Game.apk directly to install Ludo Mahal on Android."
+          gh release delete-asset latest-apks LudoMahal-Remote.apk -y >/dev/null 2>&1 || true
           gh release upload latest-apks \
             release-apks/LudoMahal-Game.apk \
-            release-apks/LudoMahal-Remote.apk \
             --clobber

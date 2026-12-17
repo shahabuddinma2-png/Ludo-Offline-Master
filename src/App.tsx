@@ -6,6 +6,7 @@ import {
   Coins,
   Copy,
   Crown,
+  Download,
   Globe,
   Link2,
   Palette,
@@ -288,6 +289,26 @@ export default function App() {
       return false;
     }
   });
+  const isPackagedApk =
+    import.meta.env.VITE_APP_MODE === 'game' ||
+    import.meta.env.VITE_APP_MODE === 'remote';
+  const gameApkDownloadUrl = useMemo(() => {
+    const configured = import.meta.env.VITE_GAME_APK_URL;
+    if (typeof configured === 'string' && configured.trim()) {
+      return configured.trim();
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.location.hostname.endsWith('.github.io')
+    ) {
+      const owner = window.location.hostname.replace(/\.github\.io$/, '');
+      const repo =
+        window.location.pathname.split('/').filter(Boolean)[0] ||
+        'Ludo-Offline-Master';
+      return `https://github.com/${owner}/${repo}/releases/download/latest-apks/LudoMahal-Game.apk`;
+    }
+    return 'https://github.com/shahabuddinma2-png/Ludo-Offline-Master/releases/download/latest-apks/LudoMahal-Game.apk';
+  }, []);
   const [offlinePairModalOpen, setOfflinePairModalOpen] = useState(false);
   const [offlineHostOfferCode, setOfflineHostOfferCode] = useState('');
   const [offlineRtcStatus, setOfflineRtcStatus] = useState<
@@ -2646,8 +2667,8 @@ export default function App() {
         !displayControllingTokenColor ||
         !displayActivePlayer ? (
           <div>
-            {/* Clean Offline vs Online Mode Switcher */}
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-5">
+            {/* Clean Offline vs Online Mode Switcher + Website Game APK Download */}
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 flex flex-wrap items-center justify-between gap-3">
               <div
                 className="inline-grid grid-cols-2 gap-1 p-1 rounded-xl"
                 style={{
@@ -2687,6 +2708,22 @@ export default function App() {
                   <span>{t.tabOnline}</span>
                 </button>
               </div>
+
+              {!isPackagedApk && (
+                <a
+                  href={gameApkDownloadUrl}
+                  download="LudoMahal-Game.apk"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-opacity hover:opacity-90 whitespace-nowrap"
+                  style={{
+                    backgroundColor: theme.accentBg,
+                    color: theme.accentText,
+                  }}
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{t.downloadGameApkBtn}</span>
+                </a>
+              )}
             </div>
 
             {lobbyTab === 'online' ? (

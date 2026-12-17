@@ -380,6 +380,7 @@ export const COPY = {
     closeModalBtn: 'বন্ধ করুন',
     pairingErrorPrefix: 'সংযোগ ত্রুটি:',
     localConnectHint: 'একই ডিভাইসে: এই ব্রাউজারে রিমোট কন্ট্রোলার ট্যাব খুললেই অটো-কানেক্ট হবে।',
+    downloadGameApkBtn: 'গেম অ্যাপ ডাউনলোড (APK)',
   },
   en: {
     brand: 'Ludo Mahal',
@@ -730,5 +731,6 @@ export const COPY = {
     closeModalBtn: 'Close',
     pairingErrorPrefix: 'Pairing error:',
     localConnectHint: 'Same device: opening Remote Controller in a new tab links automatically.',
+    downloadGameApkBtn: 'Download Game App (APK)',
   },
 } as const;

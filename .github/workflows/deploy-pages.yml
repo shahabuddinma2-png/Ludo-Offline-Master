@@ -41,6 +41,7 @@ jobs:
           else
             export VITE_BASE_PATH="/${{ github.event.repository.name }}/"
           fi
+          export VITE_GAME_APK_URL="https://github.com/${{ github.repository }}/releases/download/latest-apks/LudoMahal-Game.apk"
           npm run build
           cp dist/index.html dist/404.html
 
