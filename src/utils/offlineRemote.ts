@@ -25,6 +25,28 @@ export function getBlockedOfflineColors(
   return PLAYER_ORDER.filter((c) => control.rulesByColor[c]?.blocked === true);
 }
 
+const VALID_OFFLINE_COMMAND_TYPES = new Set<OfflineRemoteCommand['type']>([
+  'FORCE_DICE',
+  'SET_PLAYER_RULE',
+  'BLOCK_PLAYER',
+  'DECLARE_WINNER',
+  'RESET_RULES',
+  'REQUEST_SYNC',
+]);
+
+export function isOfflineRemoteCommand(
+  msg: unknown
+): msg is OfflineRemoteCommand {
+  if (!msg || typeof msg !== 'object') return false;
+  const candidate = msg as { type?: unknown };
+  return (
+    typeof candidate.type === 'string' &&
+    VALID_OFFLINE_COMMAND_TYPES.has(
+      candidate.type as OfflineRemoteCommand['type']
+    )
+  );
+}
+
 export function applyOfflineRemoteCommand(
   prev: OfflineRemoteControlState,
   cmd: OfflineRemoteCommand
@@ -146,6 +168,9 @@ export function applyOfflineRemoteCommand(
     }
 
     case 'REQUEST_SYNC':
+      return prev;
+
+    default:
       return prev;
   }
 }

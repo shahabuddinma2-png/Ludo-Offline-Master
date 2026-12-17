@@ -84,6 +84,7 @@ import {
   applyOfflineRemoteCommand,
   createEmptyOfflineRemoteControl,
   getBlockedOfflineColors,
+  isOfflineRemoteCommand,
 } from './utils/offlineRemote';
 import {
   DEFAULT_SHOP_CONFIG,
@@ -379,8 +380,8 @@ export default function App() {
   );
 
   const handleIncomingOfflineCommand = useCallback(
-    (cmd: OfflineRemoteCommand) => {
-      if (!cmd || typeof cmd.type !== 'string') return;
+    (cmd: unknown) => {
+      if (!isOfflineRemoteCommand(cmd)) return;
       if (cmd.id && cmd.type !== 'REQUEST_SYNC') {
         if (processedOfflineCmdIdsRef.current.has(cmd.id)) return;
         processedOfflineCmdIdsRef.current.add(cmd.id);

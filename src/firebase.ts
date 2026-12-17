@@ -1,8 +1,15 @@
 import { initializeApp } from 'firebase/app';
 import {
+  Auth,
   User,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   getAuth,
+  inMemoryPersistence,
+  initializeAuth,
+  setPersistence,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -13,7 +20,25 @@ import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+
+function createResilientAuth(): Auth {
+  try {
+    // Prefer localStorage/session/memory persistence over IndexedDB so Android WebViews
+    // and mobile browsers never hang with `DB_TIMEOUT (auth/internal-error)`.
+    return initializeAuth(app, {
+      persistence: [
+        browserLocalPersistence,
+        browserSessionPersistence,
+        inMemoryPersistence,
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    return getAuth(app);
+  }
+}
+
+export const auth = createResilientAuth();
 export const storage = getStorage(app);
 
 export enum OperationType {
@@ -112,6 +137,25 @@ function mobileToAuthEmail(digits: string): string {
   return `m${digits}@phone.ludomahal.app`;
 }
 
+async function runAuthWithPersistenceFallback<T>(
+  operation: () => Promise<T>
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('DB_TIMEOUT') || msg.includes('auth/internal-error')) {
+      try {
+        await setPersistence(auth, browserLocalPersistence);
+      } catch {
+        await setPersistence(auth, inMemoryPersistence).catch(() => {});
+      }
+      return await operation();
+    }
+    throw err;
+  }
+}
+
 export async function signInWithAccountPassword(
   identifier: string,
   password: string
@@ -125,17 +169,17 @@ export async function signInWithAccountPassword(
     if (cleanEmail !== ADMIN_BOOTSTRAP_EMAIL.toLowerCase()) {
       throw new Error('ADMIN_EMAIL_ONLY');
     }
-    const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+    const cred = await runAuthWithPersistenceFallback(() =>
+      signInWithEmailAndPassword(auth, cleanEmail, password)
+    );
     return cred.user;
   }
   const digits = normalizeMobileDigits(trimmed);
   if (!isValidMobileDigits(digits)) {
     throw new Error('INVALID_IDENTIFIER');
   }
-  const cred = await signInWithEmailAndPassword(
-    auth,
-    mobileToAuthEmail(digits),
-    password
+  const cred = await runAuthWithPersistenceFallback(() =>
+    signInWithEmailAndPassword(auth, mobileToAuthEmail(digits), password)
   );
   return cred.user;
 }
@@ -156,10 +200,8 @@ export async function registerWithMobilePassword(
   if (password.length < 6) {
     throw new Error('WEAK_PASSWORD');
   }
-  const cred = await createUserWithEmailAndPassword(
-    auth,
-    mobileToAuthEmail(digits),
-    password
+  const cred = await runAuthWithPersistenceFallback(() =>
+    createUserWithEmailAndPassword(auth, mobileToAuthEmail(digits), password)
   );
   await updateProfile(cred.user, { displayName: cleanName });
   return cred.user;

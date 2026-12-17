@@ -107,7 +107,9 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
     (packet: OfflineRemoteHostPacket) => {
       if (packet.type === 'STATE_SNAPSHOT') {
         setRemoteMatch(packet.match);
-        setControlState(packet.control);
+        if (packet.control) {
+          setControlState(packet.control);
+        }
       } else if (packet.type === 'COMMAND_ACK' && packet.note) {
         flashFeedback(packet.note);
       }
