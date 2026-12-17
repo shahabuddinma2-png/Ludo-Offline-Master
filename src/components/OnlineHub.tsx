@@ -257,7 +257,11 @@ export const OnlineHub: React.FC<OnlineHubProps> = ({
         onSelectRoom(res.code);
       }
     } catch (err) {
-      setRoomError(err instanceof Error ? err.message : 'Error joining room');
+      if (err instanceof Error && err.message === 'ACCOUNT_BLOCKED') {
+        setRoomError(t.accountBlockedBanner);
+      } else {
+        setRoomError(err instanceof Error ? err.message : 'Error joining room');
+      }
     } finally {
       setBusyAction(null);
     }

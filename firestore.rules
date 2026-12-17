@@ -70,11 +70,11 @@ service cloud.firestore {
     }
 
     function safeCoins(data) {
-      return ('coins' in data && data.coins is int && data.coins >= 0) ? data.coins : 0;
+      return ('coins' in data && data.coins is number && data.coins >= 0) ? data.coins : 0;
     }
 
     function safeStake(data) {
-      return ('activeStake' in data && data.activeStake is int && data.activeStake >= 0) ? data.activeStake : 0;
+      return ('activeStake' in data && data.activeStake is number && data.activeStake >= 0) ? data.activeStake : 0;
     }
 
     function safeMatchesPlayed(data) {
@@ -107,7 +107,7 @@ service cloud.firestore {
           'makeWinner'
         ])
         && (!('nextDice' in rule) || rule.nextDice == null || (rule.nextDice is int && rule.nextDice >= 1 && rule.nextDice <= 6))
-        && (!('nextDiceSeq' in rule) || (rule.nextDiceSeq is int && rule.nextDiceSeq >= 0 && rule.nextDiceSeq <= 1000000000))
+        && (!('nextDiceSeq' in rule) || (rule.nextDiceSeq is int && rule.nextDiceSeq >= 0 && rule.nextDiceSeq <= 9999999999999))
         && (!('blockSixes' in rule) || rule.blockSixes is bool)
         && (!('boostSixes' in rule) || rule.boostSixes is bool)
         && (!('makeWinner' in rule) || rule.makeWinner is bool);
@@ -154,7 +154,7 @@ service cloud.firestore {
         && (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 240))
         && (!('lastLoginAt' in data) || data.lastLoginAt == request.time || data.lastLoginAt is timestamp)
         && (!('diceRule' in data) || isValidUserDiceRule(data.diceRule))
-        && (!('consumedDiceSeq' in data) || (data.consumedDiceSeq is int && data.consumedDiceSeq >= 0 && data.consumedDiceSeq <= 1000000000))
+        && (!('consumedDiceSeq' in data) || (data.consumedDiceSeq is int && data.consumedDiceSeq >= 0 && data.consumedDiceSeq <= 9999999999999))
         && (!('updatedAt' in data) || data.updatedAt == request.time || data.updatedAt is timestamp);
     }
 

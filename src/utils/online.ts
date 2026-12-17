@@ -1603,7 +1603,10 @@ export async function createOnlineRoom(
   rules: GameRulesConfig,
   entryFee = 0
 ): Promise<string> {
-  const cleanEntryFee = Math.max(0, Math.floor(entryFee));
+  const cleanEntryFee = Math.max(
+    0,
+    Math.min(1000000000, Math.floor(Number.isFinite(entryFee) ? entryFee : 0))
+  );
   let code = generateRoomCode();
   for (let attempt = 0; attempt < 5; attempt++) {
     const checkRef = doc(db, 'rooms', code);
@@ -1680,6 +1683,9 @@ export async function createOnlineRoom(
   const roomRef = doc(db, 'rooms', code);
   const userRef = doc(db, 'users', user.uid);
 
+  // Ensure user profile is valid & not blocked before creating a room
+  await syncUserProfile(user).catch(() => {});
+
   try {
     if (cleanEntryFee > 0) {
       await runTransaction(db, async (tx) => {
@@ -1688,22 +1694,48 @@ export async function createOnlineRoom(
         const uData = userSnap.data() as Record<string, unknown>;
         if (uData.isBlocked === true) throw new Error('ACCOUNT_BLOCKED');
         const currCoins =
-          typeof uData.coins === 'number' && uData.coins >= 0 ? uData.coins : 0;
+          typeof uData.coins === 'number' && Number.isFinite(uData.coins) && uData.coins >= 0
+            ? Math.floor(uData.coins)
+            : 0;
         const currStake =
-          typeof uData.activeStake === 'number' && uData.activeStake >= 0
-            ? uData.activeStake
+          typeof uData.activeStake === 'number' &&
+          Number.isFinite(uData.activeStake) &&
+          uData.activeStake >= 0
+            ? Math.floor(uData.activeStake)
             : 0;
         if (currCoins < cleanEntryFee) {
           throw new Error('INSUFFICIENT_COINS');
         }
-        tx.update(userRef, {
-          coins: currCoins - cleanEntryFee,
-          activeStake: currStake + cleanEntryFee,
+        const userPatch: Record<string, unknown> = {
+          coins: Math.max(0, Math.min(2000000000, currCoins - cleanEntryFee)),
+          activeStake: Math.max(0, Math.min(2000000000, currStake + cleanEntryFee)),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (uData.uid !== user.uid) {
+          userPatch.uid = user.uid;
+        }
+        if (
+          typeof uData.displayName !== 'string' ||
+          uData.displayName.length < 1 ||
+          uData.displayName.length > 40
+        ) {
+          userPatch.displayName = sanitizeDisplayName(user.displayName, 'Host');
+        }
+        if (!isNonNegativeInt(uData.matchesPlayed)) {
+          userPatch.matchesPlayed = 0;
+        }
+        if (!isNonNegativeInt(uData.wins)) {
+          userPatch.wins = 0;
+        }
+        tx.update(userRef, userPatch);
         tx.set(roomRef, roomDoc);
       });
     } else {
+      const userSnap = await getDoc(userRef);
+      if (userSnap.exists()) {
+        const uData = userSnap.data() as Record<string, unknown>;
+        if (uData.isBlocked === true) throw new Error('ACCOUNT_BLOCKED');
+      }
       await setDoc(roomRef, roomDoc);
     }
     return code;
@@ -1737,6 +1769,8 @@ export async function joinOnlineRoom(
   const ref = doc(db, 'rooms', code);
   const userRef = doc(db, 'users', user.uid);
 
+  await syncUserProfile(user).catch(() => {});
+
   try {
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
@@ -1759,27 +1793,56 @@ export async function joinOnlineRoom(
         return { status: 'unavailable' as const, code };
       }
 
-      const entryFee = typeof room.entryFee === 'number' ? room.entryFee : 0;
+      const entryFee =
+        typeof room.entryFee === 'number' && Number.isFinite(room.entryFee) && room.entryFee > 0
+          ? Math.floor(room.entryFee)
+          : 0;
+      const userSnap = await tx.get(userRef);
+      if (userSnap.exists()) {
+        const uCheck = userSnap.data() as Record<string, unknown>;
+        if (uCheck.isBlocked === true) throw new Error('ACCOUNT_BLOCKED');
+      }
+
       if (entryFee > 0) {
-        const userSnap = await tx.get(userRef);
         if (!userSnap.exists()) {
           return { status: 'insufficient_coins' as const, code, entryFee };
         }
         const uData = userSnap.data() as Record<string, unknown>;
         const currCoins =
-          typeof uData.coins === 'number' && uData.coins >= 0 ? uData.coins : 0;
+          typeof uData.coins === 'number' && Number.isFinite(uData.coins) && uData.coins >= 0
+            ? Math.floor(uData.coins)
+            : 0;
         const currStake =
-          typeof uData.activeStake === 'number' && uData.activeStake >= 0
-            ? uData.activeStake
+          typeof uData.activeStake === 'number' &&
+          Number.isFinite(uData.activeStake) &&
+          uData.activeStake >= 0
+            ? Math.floor(uData.activeStake)
             : 0;
         if (currCoins < entryFee) {
           return { status: 'insufficient_coins' as const, code, entryFee };
         }
-        tx.update(userRef, {
-          coins: currCoins - entryFee,
-          activeStake: currStake + entryFee,
+        const userPatch: Record<string, unknown> = {
+          coins: Math.max(0, Math.min(2000000000, currCoins - entryFee)),
+          activeStake: Math.max(0, Math.min(2000000000, currStake + entryFee)),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (uData.uid !== user.uid) {
+          userPatch.uid = user.uid;
+        }
+        if (
+          typeof uData.displayName !== 'string' ||
+          uData.displayName.length < 1 ||
+          uData.displayName.length > 40
+        ) {
+          userPatch.displayName = sanitizeDisplayName(user.displayName, 'Player');
+        }
+        if (!isNonNegativeInt(uData.matchesPlayed)) {
+          userPatch.matchesPlayed = 0;
+        }
+        if (!isNonNegativeInt(uData.wins)) {
+          userPatch.wins = 0;
+        }
+        tx.update(userRef, userPatch);
       }
 
       const nextSeats: Record<PlayerColor, OnlineSeat> = {
@@ -1801,6 +1864,9 @@ export async function joinOnlineRoom(
       return { status: 'joined' as const, code };
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'ACCOUNT_BLOCKED') {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
