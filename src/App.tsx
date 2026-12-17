@@ -2415,8 +2415,10 @@ export default function App() {
         {/* Zone 1: Single-element Brand Wordmark */}
         <button
           type="button"
-          onClick={handleBackToLobby}
-          className="font-display text-xl sm:text-2xl font-bold tracking-tight whitespace-nowrap shrink-0 cursor-pointer text-left"
+          onClick={remoteControllerMode ? undefined : handleBackToLobby}
+          className={`font-display text-xl sm:text-2xl font-bold tracking-tight whitespace-nowrap shrink-0 text-left ${
+            remoteControllerMode ? 'cursor-default' : 'cursor-pointer'
+          }`}
           style={{ color: theme.textPrimary }}
         >
           {t.brand}
@@ -2424,17 +2426,19 @@ export default function App() {
 
         {/* Zone 2: Clean Single-Line Nav Utility Links */}
         <nav className="flex items-center gap-3 sm:gap-5 text-xs sm:text-sm font-medium overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setRulesOpen(true)}
-            className="inline-flex items-center gap-1.5 hover:underline whitespace-nowrap shrink-0 cursor-pointer py-1"
-            style={{ color: theme.textMuted }}
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>{t.rulesBtn}</span>
-          </button>
+          {!remoteControllerMode && (
+            <button
+              type="button"
+              onClick={() => setRulesOpen(true)}
+              className="inline-flex items-center gap-1.5 hover:underline whitespace-nowrap shrink-0 cursor-pointer py-1"
+              style={{ color: theme.textMuted }}
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>{t.rulesBtn}</span>
+            </button>
+          )}
 
-          {displayScreen === 'LOBBY' && (
+          {!remoteControllerMode && displayScreen === 'LOBBY' && (
             <button
               type="button"
               onClick={() =>
@@ -2511,40 +2515,42 @@ export default function App() {
         </nav>
 
         {/* Zone 3: Single Primary Action */}
-        <div className="shrink-0">
-          {displayScreen === 'PLAYING' ? (
-            <button
-              type="button"
-              onClick={handleBackToLobby}
-              className="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-              style={{
-                backgroundColor: theme.accentBg,
-                color: theme.accentText,
-              }}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>
-                {isOnlineRoomView || isOnlineCpuMatch ? t.backToLobby : t.newGame}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={
-                lobbyTab === 'online'
-                  ? () => setLobbyTab('offline')
-                  : handleStartMatch
-              }
-              className="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-              style={{
-                backgroundColor: theme.accentBg,
-                color: theme.accentText,
-              }}
-            >
-              {lobbyTab === 'online' ? t.tabOffline : t.startMatch}
-            </button>
-          )}
-        </div>
+        {!remoteControllerMode && (
+          <div className="shrink-0">
+            {displayScreen === 'PLAYING' ? (
+              <button
+                type="button"
+                onClick={handleBackToLobby}
+                className="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                style={{
+                  backgroundColor: theme.accentBg,
+                  color: theme.accentText,
+                }}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  {isOnlineRoomView || isOnlineCpuMatch ? t.backToLobby : t.newGame}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={
+                  lobbyTab === 'online'
+                    ? () => setLobbyTab('offline')
+                    : handleStartMatch
+                }
+                className="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                style={{
+                  backgroundColor: theme.accentBg,
+                  color: theme.accentText,
+                }}
+              >
+                {lobbyTab === 'online' ? t.tabOffline : t.startMatch}
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Mid-Game Live Theme & Token Style Switcher Bar */}
@@ -2648,18 +2654,17 @@ export default function App() {
             theme={theme}
             tokenStyle={prefs.tokenStyle}
             lang={prefs.lang}
-            onExitRemote={() => {
-              setRemoteControllerMode(false);
-              try {
-                const url = new URL(window.location.href);
-                if (url.searchParams.has('mode')) {
-                  url.searchParams.delete('mode');
-                  window.history.replaceState({}, '', `${url.pathname}${url.search}`);
-                }
-              } catch {
-                // ignore
-              }
-            }}
+            authReady={authReady}
+            authUser={authUser}
+            authDisplayName={authDisplayName}
+            authBusy={authBusy}
+            authError={authError}
+            isAdmin={
+              isAdmin ||
+              Boolean(wallet && wallet.role === 'admin' && !wallet.isBlocked)
+            }
+            onAdminLogin={handleMobileLogin}
+            onSignOut={handleSignOut}
           />
         ) : displayScreen === 'LOBBY' ||
         !displayMatch ||

@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { User } from 'firebase/auth';
 import {
-  ArrowLeft,
   Ban,
-  Check,
-  Copy,
   Crown,
   Dices,
-  Link2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogOut,
+  Mail,
   Radio,
   RefreshCw,
   RotateCcw,
@@ -16,6 +19,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { COLOR_LABELS } from '../constants/board';
+import { ADMIN_BOOTSTRAP_EMAIL } from '../firebase';
 import {
   BoardThemeDefinition,
   Language,
@@ -30,18 +34,24 @@ import { getControllingTokenColor, getLegalTokenIds } from '../utils/engine';
 import { COPY, formatNum } from '../utils/i18n';
 import {
   OFFLINE_REMOTE_CHANNEL_NAME,
-  RemoteRtcSession,
   createEmptyOfflineRemoteControl,
-  joinHostRtcSession,
 } from '../utils/offlineRemote';
+import { AdminShopPanel } from './AdminShopPanel';
+import { ErrorBoundary } from './ErrorBoundary';
 import { LudoBoard } from './LudoBoard';
-import { QrCodeBox } from './QrCodeBox';
 
 interface OfflineRemotePanelProps {
   theme: BoardThemeDefinition;
   tokenStyle: TokenStyleId;
   lang: Language;
-  onExitRemote: () => void;
+  authReady: boolean;
+  authUser: User | null;
+  authDisplayName: string;
+  authBusy: boolean;
+  authError: string;
+  isAdmin: boolean;
+  onAdminLogin: (email: string, password: string) => Promise<void>;
+  onSignOut: () => Promise<void>;
 }
 
 function formatStepLabel(step: number, lang: Language): string {
@@ -55,7 +65,14 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
   theme,
   tokenStyle,
   lang,
-  onExitRemote,
+  authReady,
+  authUser,
+  authDisplayName,
+  authBusy,
+  authError,
+  isAdmin,
+  onAdminLogin,
+  onSignOut,
 }) => {
   const t = COPY[lang];
 
@@ -64,52 +81,53 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
     createEmptyOfflineRemoteControl()
   );
   const [localLinked, setLocalLinked] = useState(false);
-  const [rtcStatus, setRtcStatus] = useState<'idle' | 'connecting' | 'connected' | 'closed'>('idle');
-  const [offerInput, setOfferInput] = useState('');
-  const [answerCode, setAnswerCode] = useState('');
-  const [pairBusy, setPairBusy] = useState(false);
-  const [pairError, setPairError] = useState('');
-  const [copiedAnswer, setCopiedAnswer] = useState(false);
   const [feedback, setFeedback] = useState('');
-  const [showPairing, setShowPairing] = useState(true);
+
+  // Key Icon -> Online Admin Login & Full Online Control Panel
+  const [onlinePanelOpen, setOnlinePanelOpen] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [localLoginError, setLocalLoginError] = useState('');
 
   const bcRef = useRef<BroadcastChannel | null>(null);
-  const rtcSessionRef = useRef<RemoteRtcSession | null>(null);
   const seqCounterRef = useRef<number>(Date.now());
+
+  const isBootstrapAdminEmail =
+    (authUser?.email ?? '').toLowerCase() ===
+    ADMIN_BOOTSTRAP_EMAIL.toLowerCase();
+  const isAuthorizedAdmin = Boolean(authUser && (isAdmin || isBootstrapAdminEmail));
 
   const flashFeedback = useCallback((msg: string) => {
     setFeedback(msg);
     window.setTimeout(() => setFeedback(''), 2000);
   }, []);
 
-  const handleIncomingPacket = useCallback((packet: OfflineRemoteHostPacket) => {
-    if (packet.type === 'STATE_SNAPSHOT') {
-      setRemoteMatch(packet.match);
-      setControlState(packet.control);
-    } else if (packet.type === 'COMMAND_ACK' && packet.note) {
-      flashFeedback(packet.note);
-    }
-  }, [flashFeedback]);
+  const handleIncomingPacket = useCallback(
+    (packet: OfflineRemoteHostPacket) => {
+      if (packet.type === 'STATE_SNAPSHOT') {
+        setRemoteMatch(packet.match);
+        setControlState(packet.control);
+      } else if (packet.type === 'COMMAND_ACK' && packet.note) {
+        flashFeedback(packet.note);
+      }
+    },
+    [flashFeedback]
+  );
 
   const sendCommand = useCallback(
     (cmd: OfflineRemoteCommand) => {
-      let sent = false;
-      if (rtcSessionRef.current && rtcSessionRef.current.sendCommand(cmd)) {
-        sent = true;
-      }
       if (bcRef.current) {
         try {
           bcRef.current.postMessage(cmd);
-          sent = true;
+          return;
         } catch {
           // ignore
         }
       }
-      if (!sent) {
-        setPairError(t.waitingPeerBadge);
-      }
+      flashFeedback(t.waitingPeerBadge);
     },
-    [t.waitingPeerBadge]
+    [flashFeedback, t.waitingPeerBadge]
   );
 
   // Local BroadcastChannel auto-link (same browser / second tab)
@@ -144,59 +162,24 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
     };
   }, [handleIncomingPacket]);
 
-  useEffect(() => {
-    return () => {
-      rtcSessionRef.current?.close();
-      rtcSessionRef.current = null;
-    };
-  }, []);
-
-  const handleGenerateAnswer = async () => {
-    const trimmed = offerInput.trim();
-    if (!trimmed) return;
-    setPairError('');
-    setPairBusy(true);
-    try {
-      rtcSessionRef.current?.close();
-      const session = await joinHostRtcSession(trimmed, {
-        onPacket: (pkt) => {
-          handleIncomingPacket(pkt);
-        },
-        onStatusChange: (status) => {
-          setRtcStatus(status);
-          if (status === 'connected') {
-            setShowPairing(false);
-            session.sendCommand({
-              type: 'REQUEST_SYNC',
-              id: `sync_${Date.now()}`,
-            });
-          }
-        },
-      });
-      rtcSessionRef.current = session;
-      setAnswerCode(session.answerCode);
-      setRtcStatus('connecting');
-    } catch (err) {
-      setPairError(
-        `${t.pairingErrorPrefix} ${err instanceof Error ? err.message : String(err)}`
-      );
-    } finally {
-      setPairBusy(false);
+  const handleAdminFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalLoginError('');
+    const cleanEmail = emailInput.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setLocalLoginError(t.remoteAdminOnlyNotice);
+      return;
     }
+    if (!passwordInput) {
+      setLocalLoginError(t.remoteAdminPasswordPlaceholder);
+      return;
+    }
+    await onAdminLogin(cleanEmail, passwordInput);
+    setPasswordInput('');
   };
 
-  const handleCopyAnswer = async () => {
-    if (!answerCode) return;
-    try {
-      await navigator.clipboard.writeText(answerCode);
-      setCopiedAnswer(true);
-      window.setTimeout(() => setCopiedAnswer(false), 1800);
-    } catch {
-      // ignore clipboard errors
-    }
-  };
-
-  const nextCommandId = () => `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const nextCommandId = () =>
+    `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   const handleForceDice = (color: PlayerColor, value: number) => {
     seqCounterRef.current += 1;
@@ -252,18 +235,24 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
     flashFeedback(t.resetFairPlayBtn);
   };
 
-  const isConnected = rtcStatus === 'connected' || localLinked;
-
   // Compute synchronized board helpers via the exact shared Ludo engine
   const activeColor = remoteMatch
     ? remoteMatch.activeOrder[remoteMatch.currentTurnIndex] ?? null
     : null;
   const controllingTokenColor =
     remoteMatch && activeColor
-      ? getControllingTokenColor(remoteMatch.tokens, activeColor, remoteMatch.teamMode)
+      ? getControllingTokenColor(
+          remoteMatch.tokens,
+          activeColor,
+          remoteMatch.teamMode
+        )
       : null;
   const legalTokenIds = useMemo(() => {
-    if (!remoteMatch || !controllingTokenColor || remoteMatch.diceValue === null) {
+    if (
+      !remoteMatch ||
+      !controllingTokenColor ||
+      remoteMatch.diceValue === null
+    ) {
       return [];
     }
     if (remoteMatch.phase !== 'WAIT_MOVE') return [];
@@ -276,7 +265,7 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-      {/* Header Banner */}
+      {/* Control App Top Banner */}
       <div
         className="rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3"
         style={{
@@ -285,191 +274,333 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
         }}
       >
         <div className="flex items-start gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onExitRemote}
-            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
-            style={{
-              backgroundColor: theme.appBg,
-              color: theme.textPrimary,
-              border: `1px solid ${theme.surfaceBorder}`,
-            }}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            {t.backToMainGameBtn}
-          </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <Radio className="w-4 h-4 text-emerald-500 shrink-0" />
-              <h2 className="text-base sm:text-lg font-extrabold" style={{ color: theme.textPrimary }}>
+              <h2
+                className="text-base sm:text-lg font-extrabold"
+                style={{ color: theme.textPrimary }}
+              >
                 {t.offlineRemoteTitle}
               </h2>
-              <span
-                className={`px-2 py-0.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1 ${
-                  isConnected
-                    ? 'bg-emerald-500/15 text-emerald-600'
-                    : 'bg-amber-500/15 text-amber-600'
-                }`}
-              >
-                <Wifi className="w-3 h-3" />
-                {rtcStatus === 'connected'
-                  ? t.peerConnectedBadge
-                  : localLinked
+              {!onlinePanelOpen && (
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1 ${
+                    localLinked
+                      ? 'bg-emerald-500/15 text-emerald-600'
+                      : 'bg-amber-500/15 text-amber-600'
+                  }`}
+                >
+                  <Wifi className="w-3 h-3" />
+                  {localLinked
                     ? t.localChannelConnectedBadge
                     : t.waitingPeerBadge}
-              </span>
+                </span>
+              )}
+              {isAuthorizedAdmin && (
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-600">
+                  <ShieldCheck className="w-3 h-3" />
+                  {t.adminPanelBadge}
+                </span>
+              )}
             </div>
             <p className="text-xs mt-1" style={{ color: theme.textMuted }}>
-              {t.offlineRemoteSubtitle}
+              {onlinePanelOpen
+                ? t.remoteAdminLoginSubtitle
+                : t.offlineRemoteSubtitle}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {feedback && (
+          {feedback && !onlinePanelOpen && (
             <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-600">
               {feedback}
             </span>
           )}
+          {!onlinePanelOpen && (
+            <button
+              type="button"
+              onClick={() =>
+                sendCommand({ type: 'REQUEST_SYNC', id: nextCommandId() })
+              }
+              className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              style={{
+                backgroundColor: theme.appBg,
+                color: theme.textPrimary,
+                border: `1px solid ${theme.surfaceBorder}`,
+              }}
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {t.syncNowBtn}
+            </button>
+          )}
+
+          {/* Key Icon Button -> Opens Admin Login / Full Online Control */}
           <button
             type="button"
-            onClick={() =>
-              sendCommand({ type: 'REQUEST_SYNC', id: nextCommandId() })
-            }
-            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            onClick={() => {
+              setLocalLoginError('');
+              setOnlinePanelOpen((v) => !v);
+            }}
+            aria-label={t.onlineControlKeyLabel}
+            title={t.onlineControlKeyLabel}
+            className="p-2.5 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-all"
             style={{
-              backgroundColor: theme.appBg,
-              color: theme.textPrimary,
-              border: `1px solid ${theme.surfaceBorder}`,
+              backgroundColor: onlinePanelOpen
+                ? theme.accentBg
+                : isAuthorizedAdmin
+                  ? 'rgba(16, 185, 129, 0.16)'
+                  : theme.appBg,
+              color: onlinePanelOpen
+                ? theme.accentText
+                : isAuthorizedAdmin
+                  ? '#10b981'
+                  : theme.textPrimary,
+              border: `1px solid ${
+                onlinePanelOpen
+                  ? theme.accentBg
+                  : isAuthorizedAdmin
+                    ? 'rgba(16, 185, 129, 0.45)'
+                    : theme.surfaceBorder
+              }`,
             }}
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            {t.syncNowBtn}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPairing((v) => !v)}
-            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            style={{
-              backgroundColor: theme.accentBg,
-              color: theme.accentText,
-            }}
-          >
-            <Link2 className="w-3.5 h-3.5" />
-            P2P
+            <KeyRound className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* P2P Pairing Card */}
-      {showPairing && (
-        <div
-          className="rounded-2xl p-4 sm:p-5 space-y-4"
-          style={{
-            backgroundColor: theme.surfaceBg,
-            border: `1px solid ${theme.surfaceBorder}`,
-          }}
-        >
+      {/* Key Icon View: Admin Login & Full Online Control */}
+      {onlinePanelOpen ? (
+        !authReady ? (
           <div
-            className="text-xs px-3 py-2 rounded-xl font-medium"
+            className="rounded-2xl p-8 text-center text-sm font-semibold"
             style={{
-              backgroundColor: theme.appBg,
+              backgroundColor: theme.surfaceBg,
+              border: `1px solid ${theme.surfaceBorder}`,
               color: theme.textMuted,
+            }}
+          >
+            ...
+          </div>
+        ) : isAuthorizedAdmin && authUser ? (
+          <div className="space-y-5">
+            {/* Admin Identity & Switch Bar */}
+            <div
+              className="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"
+              style={{
+                backgroundColor: theme.surfaceBg,
+                border: `1px solid ${theme.surfaceBorder}`,
+              }}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center font-bold shrink-0"
+                  style={{
+                    backgroundColor: theme.accentBg,
+                    color: theme.accentText,
+                  }}
+                >
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className="font-bold text-sm truncate"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      {authDisplayName || authUser.displayName || 'Admin'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-amber-500/15 text-amber-600">
+                      {t.adminPanelBadge}
+                    </span>
+                  </div>
+                  <div
+                    className="text-xs font-mono truncate"
+                    style={{ color: theme.textMuted }}
+                  >
+                    {authUser.email || ''}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setOnlinePanelOpen(false)}
+                  className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  style={{
+                    backgroundColor: theme.appBg,
+                    color: theme.textPrimary,
+                    border: `1px solid ${theme.surfaceBorder}`,
+                  }}
+                >
+                  <Radio className="w-3.5 h-3.5" />
+                  {t.offlineControlTabBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void onSignOut()}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer bg-rose-500/10 text-rose-500 border border-rose-500/25"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  {t.signOut}
+                </button>
+              </div>
+            </div>
+
+            <ErrorBoundary>
+              <AdminShopPanel adminUser={authUser} theme={theme} lang={lang} />
+            </ErrorBoundary>
+          </div>
+        ) : (
+          /* Admin Login Page inside Control App */
+          <div
+            className="max-w-md mx-auto rounded-2xl p-5 sm:p-6 space-y-5"
+            style={{
+              backgroundColor: theme.surfaceBg,
               border: `1px solid ${theme.surfaceBorder}`,
             }}
           >
-            {t.localConnectHint}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label
-                className="text-xs font-bold block"
-                style={{ color: theme.textPrimary }}
-              >
-                {t.remoteOfferInputLabel}
-              </label>
-              <textarea
-                rows={3}
-                value={offerInput}
-                onChange={(e) => setOfferInput(e.target.value)}
-                placeholder="LM1:..."
-                className="w-full px-3 py-2 rounded-xl text-xs font-mono outline-none"
-                style={{
-                  backgroundColor: theme.appBg,
-                  color: theme.textPrimary,
-                  border: `1px solid ${theme.surfaceBorder}`,
-                }}
-              />
-              <button
-                type="button"
-                disabled={pairBusy || !offerInput.trim()}
-                onClick={() => void handleGenerateAnswer()}
-                className="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+            <div className="flex items-center gap-3">
+              <div
+                className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
                 style={{
                   backgroundColor: theme.accentBg,
                   color: theme.accentText,
                 }}
               >
-                {t.generateResponseBtn}
-              </button>
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div>
+                <h3
+                  className="text-base font-extrabold"
+                  style={{ color: theme.textPrimary }}
+                >
+                  {t.remoteAdminLoginTitle}
+                </h3>
+                <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
+                  {t.remoteAdminLoginSubtitle}
+                </p>
+              </div>
             </div>
 
-            {answerCode && (
-              <div className="space-y-2">
+            {authUser && !isAuthorizedAdmin && (
+              <div className="rounded-xl p-3 space-y-2.5 bg-amber-500/10 border border-amber-500/30">
+                <p className="text-xs font-semibold text-amber-600">
+                  {t.remoteAdminOnlyNotice}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void onSignOut()}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer bg-amber-600 text-white"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  {t.signOut}
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleAdminFormSubmit(e)} className="space-y-4">
+              <div className="space-y-1.5">
                 <label
+                  htmlFor="remote-admin-email"
                   className="text-xs font-bold block"
                   style={{ color: theme.textPrimary }}
                 >
-                  {t.remoteResponseCodeLabel}
+                  {t.remoteAdminEmailLabel}
                 </label>
-                <div className="flex flex-col sm:flex-row gap-3 items-start">
-                  <QrCodeBox value={answerCode} size={140} />
-                  <div className="flex-1 w-full space-y-2">
-                    <textarea
-                      readOnly
-                      rows={3}
-                      value={answerCode}
-                      className="w-full px-3 py-2 rounded-xl text-xs font-mono outline-none"
-                      style={{
-                        backgroundColor: theme.appBg,
-                        color: theme.textPrimary,
-                        border: `1px solid ${theme.surfaceBorder}`,
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyAnswer()}
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                      style={{
-                        backgroundColor: theme.appBg,
-                        color: theme.textPrimary,
-                        border: `1px solid ${theme.surfaceBorder}`,
-                      }}
-                    >
-                      {copiedAnswer ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-500" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      {copiedAnswer ? t.copied : t.copyCode}
-                    </button>
-                  </div>
+                <div className="relative">
+                  <Mail
+                    className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    style={{ color: theme.textMuted }}
+                  />
+                  <input
+                    id="remote-admin-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder={t.remoteAdminEmailPlaceholder}
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl text-sm outline-none"
+                    style={{
+                      backgroundColor: theme.appBg,
+                      color: theme.textPrimary,
+                      border: `1px solid ${theme.surfaceBorder}`,
+                    }}
+                  />
                 </div>
               </div>
-            )}
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="remote-admin-password"
+                  className="text-xs font-bold block"
+                  style={{ color: theme.textPrimary }}
+                >
+                  {t.remoteAdminPasswordLabel}
+                </label>
+                <div className="relative">
+                  <Lock
+                    className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    style={{ color: theme.textMuted }}
+                  />
+                  <input
+                    id="remote-admin-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder={t.remoteAdminPasswordPlaceholder}
+                    className="w-full pl-9 pr-10 py-2.5 rounded-xl text-sm outline-none"
+                    style={{
+                      backgroundColor: theme.appBg,
+                      color: theme.textPrimary,
+                      border: `1px solid ${theme.surfaceBorder}`,
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg cursor-pointer"
+                    style={{ color: theme.textMuted }}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {(localLoginError || authError) && (
+                <div className="rounded-xl p-2.5 text-xs font-semibold bg-red-500/10 text-red-500 border border-red-500/30">
+                  {localLoginError || authError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full py-2.5 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                style={{
+                  backgroundColor: theme.accentBg,
+                  color: theme.accentText,
+                }}
+              >
+                <KeyRound className="w-4 h-4" />
+                <span>{authBusy ? '...' : t.remoteAdminLoginBtn}</span>
+              </button>
+            </form>
           </div>
-
-          {pairError && (
-            <div className="rounded-xl p-2.5 text-xs font-semibold bg-red-500/10 text-red-500 border border-red-500/30">
-              {pairError}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Synchronized Board & Actionable Controls */}
-      {!remoteMatch ? (
+        )
+      ) : !remoteMatch ? (
+        /* Offline Remote Empty State */
         <div
           className="rounded-2xl p-8 text-center space-y-2"
           style={{
@@ -477,12 +608,19 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
             border: `1px solid ${theme.surfaceBorder}`,
           }}
         >
-          <Dices className="w-8 h-8 mx-auto opacity-60" style={{ color: theme.textMuted }} />
-          <p className="text-sm font-semibold" style={{ color: theme.textMuted }}>
+          <Dices
+            className="w-8 h-8 mx-auto opacity-60"
+            style={{ color: theme.textMuted }}
+          />
+          <p
+            className="text-sm font-semibold"
+            style={{ color: theme.textMuted }}
+          >
             {t.noOfflineMatchActive}
           </p>
         </div>
       ) : (
+        /* Synchronized Offline Board & Actionable Controls */
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,440px)_1fr] gap-5 items-start">
           {/* Synchronized Board Preview */}
           <div
@@ -493,7 +631,10 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
             }}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-              <span className="font-bold inline-flex items-center gap-1.5" style={{ color: theme.textPrimary }}>
+              <span
+                className="font-bold inline-flex items-center gap-1.5"
+                style={{ color: theme.textPrimary }}
+              >
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
                 {t.liveBoardPreviewTitle}
               </span>
@@ -540,16 +681,24 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
               }}
             >
               <span>
-                {t.turnsLabel}: <strong style={{ color: theme.textPrimary }}>{formatNum(remoteMatch.turnCount, lang)}</strong>
+                {t.turnsLabel}:{' '}
+                <strong style={{ color: theme.textPrimary }}>
+                  {formatNum(remoteMatch.turnCount, lang)}
+                </strong>
               </span>
               <span>
                 {t.lastDiceRolledLabel}:{' '}
                 <strong style={{ color: theme.textPrimary }}>
-                  {remoteMatch.diceValue ? formatNum(remoteMatch.diceValue, lang) : '—'}
+                  {remoteMatch.diceValue
+                    ? formatNum(remoteMatch.diceValue, lang)
+                    : '—'}
                 </strong>
               </span>
               {remoteMatch.lastEventText && (
-                <span className="font-semibold" style={{ color: theme.textPrimary }}>
+                <span
+                  className="font-semibold"
+                  style={{ color: theme.textPrimary }}
+                >
                   {remoteMatch.lastEventText}
                 </span>
               )}
@@ -567,7 +716,10 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
                 <Dices className="w-5 h-5 text-sky-500" />
-                <h3 className="text-base font-extrabold" style={{ color: theme.textPrimary }}>
+                <h3
+                  className="text-base font-extrabold"
+                  style={{ color: theme.textPrimary }}
+                >
                   {t.remoteControlTitle}
                 </h3>
               </div>
@@ -588,7 +740,9 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
 
             <div className="space-y-3">
               {remoteMatch.activeOrder.map((color) => {
-                const player = remoteMatch.players.find((p) => p.color === color);
+                const player = remoteMatch.players.find(
+                  (p) => p.color === color
+                );
                 const visualColor = player?.tokenColor ?? color;
                 const palette = theme.colors[visualColor];
                 const rule = controlState.rulesByColor[color] ?? {};
@@ -621,7 +775,10 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
                           className="w-3.5 h-3.5 rounded-full shrink-0"
                           style={{ backgroundColor: palette.main }}
                         />
-                        <span className="font-bold text-sm truncate" style={{ color: theme.textPrimary }}>
+                        <span
+                          className="font-bold text-sm truncate"
+                          style={{ color: theme.textPrimary }}
+                        >
                           {player?.name || COLOR_LABELS[color][lang]}
                         </span>
                         <span
@@ -661,7 +818,8 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
                               color: theme.textMuted,
                             }}
                           >
-                            #{formatNum(tk.id + 1, lang)}: {formatStepLabel(tk.step, lang)}
+                            #{formatNum(tk.id + 1, lang)}:{' '}
+                            {formatStepLabel(tk.step, lang)}
                           </span>
                         ))}
                       </div>
@@ -670,7 +828,10 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
                     {/* Force Next Dice (1-6) */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold" style={{ color: theme.textMuted }}>
+                        <span
+                          className="font-semibold"
+                          style={{ color: theme.textMuted }}
+                        >
                           {t.presetNextDiceLabel}
                         </span>
                         {hasPendingForced && (
@@ -681,7 +842,8 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
                       </div>
                       <div className="grid grid-cols-6 gap-1.5">
                         {[1, 2, 3, 4, 5, 6].map((face) => {
-                          const active = hasPendingForced && rule.nextDice === face;
+                          const active =
+                            hasPendingForced && rule.nextDice === face;
                           return (
                             <button
                               key={face}
@@ -689,8 +851,12 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
                               onClick={() => handleForceDice(color, face)}
                               className="py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
                               style={{
-                                backgroundColor: active ? theme.accentBg : theme.surfaceBg,
-                                color: active ? theme.accentText : theme.textPrimary,
+                                backgroundColor: active
+                                  ? theme.accentBg
+                                  : theme.surfaceBg,
+                                color: active
+                                  ? theme.accentText
+                                  : theme.textPrimary,
                                 border: `1px solid ${theme.surfaceBorder}`,
                               }}
                             >
@@ -786,7 +952,9 @@ export const OfflineRemotePanel: React.FC<OfflineRemotePanelProps> = ({
                         }`}
                       >
                         <Ban className="w-3 h-3" />
-                        {isBlocked ? t.unblockPlayerMatchBtn : t.blockPlayerMatchBtn}
+                        {isBlocked
+                          ? t.unblockPlayerMatchBtn
+                          : t.blockPlayerMatchBtn}
                       </button>
 
                       <button
