@@ -22,39 +22,28 @@ service cloud.firestore {
         && request.auth.token.email == 'shahabuddinma2@gmail.com';
     }
 
-    function callerUserPath() {
-      return /databases/$(database)/documents/users/$(request.auth.uid);
-    }
-
-    function callerExists() {
-      return isSignedIn() && exists(callerUserPath());
-    }
-
-    function callerData() {
-      return get(callerUserPath()).data;
-    }
-
     function isAdmin() {
       return isPrimaryAdmin() || (
-        callerExists()
-        && ('role' in callerData())
-        && callerData().role == 'admin'
-        && (!('isBlocked' in callerData()) || callerData().isBlocked != true)
+        isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'player') == 'admin'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isBlocked', false) != true
       );
     }
 
     function isActiveSubAdmin() {
-      return callerExists()
-        && ('subAdminUntil' in callerData())
-        && callerData().subAdminUntil is int
-        && callerData().subAdminUntil > request.time.toMillis()
-        && (!('isBlocked' in callerData()) || callerData().isBlocked != true);
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('subAdminUntil', 0) is int
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('subAdminUntil', 0) > request.time.toMillis()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isBlocked', false) != true;
     }
 
     function isNotBlocked() {
-      return !callerExists()
-        || !('isBlocked' in callerData())
-        || callerData().isBlocked != true;
+      return isSignedIn() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isBlocked', false) != true
+      );
     }
 
     function isValidId(id) {
@@ -564,7 +553,7 @@ service cloud.firestore {
           ||
           (
             isOwner(userId)
-            && isNotBlocked()
+            && existing().get('isBlocked', false) != true
             && incoming().matchesPlayed >= safeMatchesPlayed(existing())
             && incoming().wins >= safeWins(existing())
             && safeCoins(incoming()) + safeStake(incoming()) <= safeCoins(existing()) + safeStake(existing()) * 4

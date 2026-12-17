@@ -348,6 +348,8 @@ async function runSyncUserProfile(user: User): Promise<void> {
         typeof data.displayName !== 'string' ||
         data.displayName.length < 1 ||
         data.displayName.length > 40 ||
+        ('accountHandle' in data &&
+          (typeof data.accountHandle !== 'string' || data.accountHandle.length > 80)) ||
         !isNonNegativeInt(data.matchesPlayed) ||
         !isNonNegativeInt(data.wins) ||
         ('coins' in data && (!isNonNegativeInt(data.coins) || data.coins > 2000000000)) ||
@@ -355,7 +357,13 @@ async function runSyncUserProfile(user: User): Promise<void> {
         ('role' in data && data.role !== 'player' && data.role !== 'admin') ||
         ('isBlocked' in data && typeof data.isBlocked !== 'boolean') ||
         ('subAdminUntil' in data && !isNonNegativeInt(data.subAdminUntil)) ||
-        ('consumedDiceSeq' in data && (!isNonNegativeInt(data.consumedDiceSeq) || data.consumedDiceSeq > 1000000000)) ||
+        ('devicePlatform' in data &&
+          data.devicePlatform !== 'mobile' &&
+          data.devicePlatform !== 'desktop') ||
+        ('userAgent' in data &&
+          (typeof data.userAgent !== 'string' || data.userAgent.length > 240)) ||
+        ('consumedDiceSeq' in data &&
+          (!isNonNegativeInt(data.consumedDiceSeq) || data.consumedDiceSeq > 9999999999999)) ||
         Object.keys(data).some((key) => !ALLOWED_USER_PROFILE_KEYS.has(key));
 
       if (!isActiveAuthUser(activeUser.uid)) return;
