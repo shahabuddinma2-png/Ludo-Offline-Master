@@ -15,19 +15,16 @@ import {
   Lock,
   LogIn,
   LogOut,
-  Mail,
   Phone,
   Play,
   PlusCircle,
   Send,
-  ShieldCheck,
   Trash2,
   Upload,
   User as UserIcon,
   UserPlus,
   Users,
 } from 'lucide-react';
-import { ADMIN_BOOTSTRAP_EMAIL } from '../firebase';
 import {
   COLOR_LABELS,
   TOKEN_COLOR_ORDER,
@@ -62,7 +59,6 @@ import {
   updateMySeatStyle,
   uploadDepositScreenshot,
 } from '../utils/online';
-import { AdminShopPanel } from './AdminShopPanel';
 import { TokenGraphic } from './TokenGraphic';
 
 interface OnlineHubProps {
@@ -71,7 +67,6 @@ interface OnlineHubProps {
   authDisplayName: string;
   authBusy: boolean;
   authError: string;
-  isAdmin: boolean;
   wallet: UserWalletStats | null;
   shopConfig: ShopConfigDoc;
   myCoinRequests: CoinRequestDoc[];
@@ -107,7 +102,6 @@ export const OnlineHub: React.FC<OnlineHubProps> = ({
   authDisplayName,
   authBusy,
   authError,
-  isAdmin,
   wallet,
   shopConfig,
   myCoinRequests,
@@ -572,31 +566,20 @@ export const OnlineHub: React.FC<OnlineHubProps> = ({
                 className="block text-xs font-semibold"
                 style={{ color: theme.textPrimary }}
               >
-                {authTab === 'login' ? t.loginIdentifierLabel : t.mobileLabel}
+                {t.mobileLabel}
               </label>
               <div className="relative">
-                {authTab === 'login' ? (
-                  <Mail
-                    className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
-                    style={{ color: theme.textMuted }}
-                  />
-                ) : (
-                  <Phone
-                    className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
-                    style={{ color: theme.textMuted }}
-                  />
-                )}
+                <Phone
+                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
+                  style={{ color: theme.textMuted }}
+                />
                 <input
-                  type={authTab === 'login' ? 'text' : 'tel'}
-                  inputMode={authTab === 'login' ? 'email' : 'tel'}
-                  autoComplete={authTab === 'login' ? 'username' : 'tel'}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   value={authMobile}
                   onChange={(e) => setAuthMobile(e.target.value)}
-                  placeholder={
-                    authTab === 'login'
-                      ? t.loginIdentifierPlaceholder
-                      : t.mobilePlaceholder
-                  }
+                  placeholder={t.mobilePlaceholder}
                   className="w-full pl-10 pr-3.5 py-2.5 rounded-xl text-sm font-medium focus:outline-none focus:ring-2"
                   style={{
                     backgroundColor: theme.appBg,
@@ -937,71 +920,7 @@ export const OnlineHub: React.FC<OnlineHubProps> = ({
     );
   }
 
-  const isBootstrapAdminEmail =
-    (authUser.email ?? '').toLowerCase() ===
-    ADMIN_BOOTSTRAP_EMAIL.toLowerCase();
-
-  // 3. Dedicated Admin View (NO Create Room / Join Room / Play vs CPU / Buy Coins)
-  if (isAdmin || isBootstrapAdminEmail) {
-    return (
-      <div className="space-y-5">
-        {/* Admin Identity Bar */}
-        <div
-          className="rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"
-          style={{
-            backgroundColor: theme.surfaceBg,
-            border: `1px solid ${theme.surfaceBorder}`,
-          }}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center font-bold shrink-0"
-              style={{
-                backgroundColor: theme.accentBg,
-                color: theme.accentText,
-              }}
-            >
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className="font-bold text-sm truncate"
-                  style={{ color: theme.textPrimary }}
-                >
-                  {authDisplayName || authUser.displayName || 'Admin'}
-                </span>
-                <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-amber-500/15 text-amber-600">
-                  {t.adminPanelBadge}
-                </span>
-              </div>
-              <div className="text-xs font-mono truncate" style={{ color: theme.textMuted }}>
-                {authUser.email || ''}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            style={{
-              backgroundColor: theme.appBg,
-              color: theme.textPrimary,
-              border: `1px solid ${theme.surfaceBorder}`,
-            }}
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            {t.signOut}
-          </button>
-        </div>
-
-        <AdminShopPanel adminUser={authUser} theme={theme} lang={lang} />
-      </div>
-    );
-  }
-
-  // 4. Signed-In Player Hub (Create Room, Join by Code, Online vs CPU, Coin Buy & Withdraw Requests)
+  // 3. Signed-In Player Hub (Create Room, Join by Code, Online vs CPU, Coin Buy & Withdraw Requests)
   const modeOptions: Array<{ id: GameMode; label: string }> = [
     { id: 'solo-2', label: t.players2 },
     { id: 'solo-3', label: t.players3 },

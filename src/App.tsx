@@ -11,7 +11,6 @@ import {
   Link2,
   Palette,
   Play,
-  Radio,
   RotateCcw,
   Trash2,
   Volume2,
@@ -20,7 +19,6 @@ import {
 import { Dice3D } from './components/Dice3D';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LudoBoard } from './components/LudoBoard';
-import { OfflineHostPairModal } from './components/OfflineHostPairModal';
 import { OfflineRemotePanel } from './components/OfflineRemotePanel';
 import { OnlineHub } from './components/OnlineHub';
 import { RulesModal } from './components/RulesModal';
@@ -82,11 +80,9 @@ import {
 } from './utils/engine';
 import { COPY, formatNum, getDefaultName } from './utils/i18n';
 import {
-  HostRtcSession,
   OFFLINE_REMOTE_CHANNEL_NAME,
   applyOfflineRemoteCommand,
   createEmptyOfflineRemoteControl,
-  createHostRtcSession,
   getBlockedOfflineColors,
 } from './utils/offlineRemote';
 import {
@@ -279,7 +275,7 @@ export default function App() {
     stake: number;
   } | null>(null);
 
-  const [remoteControllerMode, setRemoteControllerMode] = useState<boolean>(() => {
+  const [remoteControllerMode] = useState<boolean>(() => {
     if (import.meta.env.VITE_APP_MODE === 'remote') {
       return true;
     }
@@ -309,12 +305,6 @@ export default function App() {
     }
     return 'https://github.com/shahabuddinma2-png/Ludo-Offline-Master/releases/download/latest-apks/LudoMahal-Game.apk';
   }, []);
-  const [offlinePairModalOpen, setOfflinePairModalOpen] = useState(false);
-  const [offlineHostOfferCode, setOfflineHostOfferCode] = useState('');
-  const [offlineRtcStatus, setOfflineRtcStatus] = useState<
-    'idle' | 'waiting' | 'connected' | 'closed'
-  >('idle');
-  const [offlinePairError, setOfflinePairError] = useState('');
   const [offlineRemoteControl, setOfflineRemoteControl] =
     useState<OfflineRemoteControlState>(() => createEmptyOfflineRemoteControl());
 
@@ -348,7 +338,6 @@ export default function App() {
   const offlineRemoteControlRef = useRef<OfflineRemoteControlState>(offlineRemoteControl);
   offlineRemoteControlRef.current = offlineRemoteControl;
   const offlineBcRef = useRef<BroadcastChannel | null>(null);
-  const offlineRtcHostRef = useRef<HostRtcSession | null>(null);
   const processedOfflineCmdIdsRef = useRef<Set<string>>(new Set());
 
   const clearAllTimers = useCallback(() => {
@@ -374,7 +363,6 @@ export default function App() {
         // ignore
       }
     }
-    offlineRtcHostRef.current?.sendPacket(packet);
   }, []);
 
   const broadcastOfflineSnapshot = useCallback(
@@ -495,13 +483,6 @@ export default function App() {
     };
   }, [remoteControllerMode]);
 
-  useEffect(() => {
-    return () => {
-      offlineRtcHostRef.current?.close();
-      offlineRtcHostRef.current = null;
-    };
-  }, []);
-
   // Push live offline match & rule snapshots to any connected Remote Controller
   useEffect(() => {
     if (remoteControllerMode) return;
@@ -515,54 +496,6 @@ export default function App() {
     offlineRemoteControl,
     broadcastOfflineSnapshot,
   ]);
-
-  const handleGenerateOfflineHostOffer = async () => {
-    setOfflinePairError('');
-    try {
-      offlineRtcHostRef.current?.close();
-      const session = await createHostRtcSession({
-        onCommand: (cmd) => handleIncomingOfflineCommandRef.current(cmd),
-        onStatusChange: (status) => {
-          setOfflineRtcStatus(status);
-          if (status === 'connected') {
-            const offlineSnapshot = !isOnlineCpuMatchRef.current ? matchRef.current : null;
-            broadcastOfflineSnapshot(offlineSnapshot, offlineRemoteControlRef.current);
-          }
-        },
-      });
-      offlineRtcHostRef.current = session;
-      setOfflineHostOfferCode(session.offerCode);
-      setOfflineRtcStatus('waiting');
-    } catch (err) {
-      setOfflinePairError(
-        `${COPY[prefs.lang].pairingErrorPrefix} ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
-  };
-
-  const handleAcceptOfflineAnswer = async (answerCode: string) => {
-    if (!offlineRtcHostRef.current) return;
-    setOfflinePairError('');
-    try {
-      await offlineRtcHostRef.current.acceptAnswer(answerCode);
-    } catch (err) {
-      setOfflinePairError(
-        `${COPY[prefs.lang].pairingErrorPrefix} ${err instanceof Error ? err.message : String(err)}`
-      );
-    }
-  };
-
-  const handleOpenRemoteControllerTab = () => {
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('room');
-      url.searchParams.set('mode', 'remote');
-      window.open(url.toString(), '_blank', 'noopener,noreferrer');
-    } catch {
-      setOfflinePairModalOpen(false);
-      setRemoteControllerMode(true);
-    }
-  };
 
   // Sync sound engine & localStorage prefs
   useEffect(() => {
@@ -1077,6 +1010,14 @@ export default function App() {
     } finally {
       setAuthBusy(false);
     }
+  };
+
+  const handlePlayerMobileLogin = async (mobile: string, password: string) => {
+    if (mobile.includes('@')) {
+      setAuthError(COPY[prefs.lang].errInvalidMobile);
+      return;
+    }
+    await handleMobileLogin(mobile, password);
   };
 
   const handleMobileRegister = async (
@@ -2458,21 +2399,6 @@ export default function App() {
             </button>
           )}
 
-          {!remoteControllerMode && !isOnlineRoomView && !isOnlineCpuMatch && (
-            <button
-              type="button"
-              onClick={() => setOfflinePairModalOpen(true)}
-              className="inline-flex items-center gap-1.5 hover:underline whitespace-nowrap shrink-0 cursor-pointer py-1"
-              style={{
-                color:
-                  offlineRtcStatus === 'connected' ? '#10b981' : theme.textMuted,
-              }}
-            >
-              <Radio className="w-4 h-4" />
-              <span>{t.offlineRemoteBtn}</span>
-            </button>
-          )}
-
           {displayScreen === 'PLAYING' && !remoteControllerMode && (
             <button
               type="button"
@@ -2740,10 +2666,6 @@ export default function App() {
                     authDisplayName={authDisplayName}
                     authBusy={authBusy}
                     authError={authError}
-                    isAdmin={
-                      isAdmin ||
-                      Boolean(wallet && wallet.role === 'admin' && !wallet.isBlocked)
-                    }
                     wallet={wallet}
                     shopConfig={shopConfig}
                     myCoinRequests={myCoinRequests}
@@ -2755,7 +2677,7 @@ export default function App() {
                     rules={prefs.rules}
                     theme={theme}
                     lang={prefs.lang}
-                    onSignInMobile={handleMobileLogin}
+                    onSignInMobile={handlePlayerMobileLogin}
                     onRegisterMobile={handleMobileRegister}
                     onClearAuthError={() => setAuthError('')}
                     onSignOut={handleSignOut}
@@ -3162,25 +3084,6 @@ export default function App() {
         theme={theme}
         lang={prefs.lang}
         onClose={() => setRulesOpen(false)}
-      />
-
-      <OfflineHostPairModal
-        open={offlinePairModalOpen}
-        theme={theme}
-        lang={prefs.lang}
-        rtcStatus={offlineRtcStatus}
-        offerCode={offlineHostOfferCode}
-        pairError={offlinePairError}
-        onGenerateOffer={handleGenerateOfflineHostOffer}
-        onAcceptAnswer={handleAcceptOfflineAnswer}
-        onOpenRemoteTab={handleOpenRemoteControllerTab}
-        onResetRules={() =>
-          handleIncomingOfflineCommand({
-            type: 'RESET_RULES',
-            id: `reset_${Date.now()}`,
-          })
-        }
-        onClose={() => setOfflinePairModalOpen(false)}
       />
 
       {displayMatch && !remoteControllerMode && (
