@@ -22,6 +22,9 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
 function createResilientAuth(): Auth {
+  if (typeof window === 'undefined') {
+    return getAuth(app);
+  }
   try {
     // Prefer localStorage/session/memory persistence over IndexedDB so Android WebViews
     // and mobile browsers never hang with `DB_TIMEOUT (auth/internal-error)`.

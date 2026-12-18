@@ -1627,8 +1627,15 @@ export async function createOnlineRoom(
     }
   }
 
-  const seatOrder = getModeSeatOrder(gameMode);
-  const maxPlayers = getModeMaxPlayers(gameMode);
+  const validModes: ReadonlySet<GameMode> = new Set([
+    'solo-2',
+    'solo-3',
+    'solo-4',
+    'team-2v2',
+  ]);
+  const safeGameMode: GameMode = validModes.has(gameMode) ? gameMode : 'solo-4';
+  const seatOrder = getModeSeatOrder(safeGameMode);
+  const maxPlayers = getModeMaxPlayers(safeGameMode);
   const hostSeatColor: PlayerColor = seatOrder[0]; // 'red'
   const safeHostColor = normalizeTokenColor(preferredColor, hostSeatColor);
   const safeHostStyle = normalizeTokenStyle(preferredTokenStyle);
@@ -1676,7 +1683,7 @@ export async function createOnlineRoom(
     roomCode: code,
     hostUid: user.uid,
     status: 'waiting',
-    gameMode,
+    gameMode: safeGameMode,
     maxPlayers,
     entryFee: cleanEntryFee,
     prizeClaimedUids: [],
@@ -1728,6 +1735,25 @@ export async function createOnlineRoom(
           uData.displayName.length > 40
         ) {
           userPatch.displayName = sanitizeDisplayName(user.displayName, 'Host');
+        }
+        if (
+          'accountHandle' in uData &&
+          (typeof uData.accountHandle !== 'string' || uData.accountHandle.length > 80)
+        ) {
+          userPatch.accountHandle = deriveAccountHandle(user);
+        }
+        if (
+          'devicePlatform' in uData &&
+          uData.devicePlatform !== 'mobile' &&
+          uData.devicePlatform !== 'desktop'
+        ) {
+          userPatch.devicePlatform = detectDevicePlatform();
+        }
+        if (
+          'userAgent' in uData &&
+          (typeof uData.userAgent !== 'string' || uData.userAgent.length > 240)
+        ) {
+          userPatch.userAgent = getSafeUserAgent();
         }
         if (!isNonNegativeInt(uData.matchesPlayed)) {
           userPatch.matchesPlayed = 0;

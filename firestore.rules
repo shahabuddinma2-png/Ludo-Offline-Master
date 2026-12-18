@@ -103,8 +103,7 @@ service cloud.firestore {
     }
 
     function isValidUserProfile(data, userId) {
-      return data.keys().hasAll(['uid', 'displayName', 'matchesPlayed', 'wins'])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid',
           'displayName',
           'accountHandle',
@@ -148,8 +147,7 @@ service cloud.firestore {
     }
 
     function isValidShopConfig(data) {
-      return data.keys().hasAll(['packAmounts', 'paymentInstructions', 'updatedAt'])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'packAmounts',
           'paymentInstructions',
           'bkashNumber',
@@ -173,19 +171,7 @@ service cloud.firestore {
     }
 
     function isValidCoinRequest(data, requestId) {
-      return data.keys().hasAll([
-          'id',
-          'uid',
-          'userName',
-          'amount',
-          'note',
-          'status',
-          'adminNote',
-          'reviewedBy',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'id',
           'uid',
           'userName',
@@ -226,20 +212,7 @@ service cloud.firestore {
     }
 
     function isValidWithdrawRequest(data, requestId) {
-      return data.keys().hasAll([
-          'id',
-          'uid',
-          'userName',
-          'amount',
-          'bdtAmount',
-          'paymentMethod',
-          'accountNumber',
-          'status',
-          'adminNote',
-          'reviewedBy',
-          'createdAt',
-          'updatedAt'
-        ])
+      return data.size() == 12
         && data.keys().hasOnly([
           'id',
           'uid',
@@ -279,25 +252,22 @@ service cloud.firestore {
         && (!('updatedAt' in data) || data.updatedAt == request.time || data.updatedAt is timestamp);
     }
 
-    function isValidSeatEntry(seat) {
-      return seat is map
-        && seat.keys().hasAll(['uid', 'name', 'tokenColor', 'tokenStyle', 'active'])
-        && seat.keys().hasOnly(['uid', 'name', 'tokenColor', 'tokenStyle', 'active'])
-        && (seat.uid == null || isValidId(seat.uid))
-        && seat.name is string
-        && seat.name.size() >= 1
-        && seat.name.size() <= 40
-        && seat.tokenColor in ['red', 'green', 'yellow', 'blue', 'purple']
-        && seat.tokenStyle is string
-        && seat.tokenStyle.size() >= 1
-        && seat.tokenStyle.size() <= 30
-        && seat.active is bool;
+    function isValidSeatEntry(s) {
+      let u = s.uid;
+      let n = s.name;
+      let st = s.tokenStyle;
+      return s is map
+        && s.size() == 5
+        && (u == null || (u is string && u.size() >= 1 && u.size() <= 128))
+        && n is string && n.size() >= 1 && n.size() <= 40
+        && s.tokenColor in ['red', 'green', 'yellow', 'blue', 'purple']
+        && st is string && st.size() >= 1 && st.size() <= 30
+        && s.active is bool;
     }
 
     function isValidSeats(seats) {
       return seats is map
-        && seats.keys().hasAll(['red', 'green', 'yellow', 'blue'])
-        && seats.keys().hasOnly(['red', 'green', 'yellow', 'blue'])
+        && seats.size() == 4
         && isValidSeatEntry(seats.red)
         && isValidSeatEntry(seats.green)
         && isValidSeatEntry(seats.yellow)
@@ -319,68 +289,30 @@ service cloud.firestore {
     }
 
     function isValidMatchObj(m) {
+      let ord = m.activeOrder;
+      let idx = m.currentTurnIndex;
+      let d = m.diceValue;
+      let cs = m.consecutiveSixes;
+      let w = m.winners;
+      let wt = m.winningTeam;
+      let ev = m.lastEventText;
       return m is map
-        && m.keys().hasAll([
-          'activeOrder',
-          'currentTurnIndex',
-          'phase',
-          'tokens',
-          'diceValue',
-          'lastDiceByPlayer',
-          'consecutiveSixes',
-          'winners',
-          'winningTeam',
-          'stats',
-          'turnCount',
-          'lastEventText',
-          'threeSixesForfeit',
-          'autoMoveSingle'
-        ])
-        && m.keys().hasOnly([
-          'activeOrder',
-          'currentTurnIndex',
-          'phase',
-          'tokens',
-          'diceValue',
-          'lastDiceByPlayer',
-          'consecutiveSixes',
-          'winners',
-          'winningTeam',
-          'stats',
-          'turnCount',
-          'lastEventText',
-          'threeSixesForfeit',
-          'autoMoveSingle',
-          'lastControlSeq'
-        ])
-        && m.activeOrder is list
-        && m.activeOrder.size() >= 2
-        && m.activeOrder.size() <= 4
-        && m.activeOrder[0] is string
-        && m.currentTurnIndex is int
-        && m.currentTurnIndex >= 0
-        && m.currentTurnIndex < m.activeOrder.size()
+        && m.size() == (('lastControlSeq' in m) ? 15 : 14)
+        && ord is list && ord.size() >= 2 && ord.size() <= 4
+        && idx is int && idx >= 0 && idx < ord.size()
         && m.phase in ['WAIT_ROLL', 'ROLLING', 'WAIT_MOVE', 'ANIMATING', 'GAME_OVER']
-        && m.tokens is map
-        && m.tokens.keys().hasOnly(['red', 'green', 'yellow', 'blue'])
-        && (m.diceValue == null || (m.diceValue is int && m.diceValue >= 1 && m.diceValue <= 6))
-        && m.lastDiceByPlayer is map
-        && m.lastDiceByPlayer.keys().hasOnly(['red', 'green', 'yellow', 'blue'])
-        && m.consecutiveSixes is int
-        && m.consecutiveSixes >= 0
-        && m.consecutiveSixes <= 100
-        && m.winners is list
-        && m.winners.size() <= 4
-        && (m.winningTeam == null || m.winningTeam in ['A', 'B'])
-        && m.stats is map
-        && m.stats.keys().hasOnly(['red', 'green', 'yellow', 'blue'])
-        && m.turnCount is int
-        && m.turnCount >= 1
-        && m.lastEventText is string
-        && m.lastEventText.size() <= 120
+        && m.tokens is map && m.tokens.size() == 4
+        && (d == null || (d is int && d >= 1 && d <= 6))
+        && m.lastDiceByPlayer is map && m.lastDiceByPlayer.size() == 4
+        && cs is int && cs >= 0 && cs <= 100
+        && w is list && w.size() <= 4
+        && (wt == null || wt in ['A', 'B'])
+        && m.stats is map && m.stats.size() == 4
+        && m.turnCount is int && m.turnCount >= 1
+        && ev is string && ev.size() <= 120
         && m.threeSixesForfeit is bool
         && m.autoMoveSingle is bool
-        && (!('lastControlSeq' in m) || (m.lastControlSeq is map && m.lastControlSeq.keys().hasOnly(['red', 'green', 'yellow', 'blue'])));
+        && (!('lastControlSeq' in m) || (m.lastControlSeq is map && m.lastControlSeq.size() <= 4));
     }
 
     function isValidAdminControl(ctrl) {
@@ -399,17 +331,11 @@ service cloud.firestore {
         && (!('boostedSixColors' in ctrl) || (ctrl.boostedSixColors is list && ctrl.boostedSixColors.size() <= 4));
     }
 
-    function isValidRoom(data, roomId) {
-      return data.keys().hasAll([
-          'roomCode',
-          'hostUid',
-          'status',
-          'gameMode',
-          'maxPlayers',
-          'memberUids',
-          'seats',
-          'match'
-        ])
+    function isValidRoomHeader(data, roomId) {
+      let mp = data.maxPlayers;
+      let mem = data.memberUids;
+      return data.size() >= 8
+        && data.size() <= 13
         && data.keys().hasOnly([
           'roomCode',
           'hostUid',
@@ -425,39 +351,125 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && isValidRoomCode(data.roomCode)
         && data.roomCode == roomId
         && isValidId(data.hostUid)
         && data.status in ['waiting', 'playing', 'finished']
         && data.gameMode in ['solo-2', 'solo-3', 'solo-4', 'team-2v2']
-        && data.maxPlayers is int
-        && data.maxPlayers >= 2
-        && data.maxPlayers <= 4
+        && mp is int && mp >= 2 && mp <= 4
         && (!('entryFee' in data) || (data.entryFee is int && data.entryFee >= 0 && data.entryFee <= 1000000000))
         && (!('prizeClaimedUids' in data) || (data.prizeClaimedUids is list && data.prizeClaimedUids.size() <= 4))
-        && data.memberUids is list
-        && data.memberUids.size() >= 1
-        && data.memberUids.size() <= data.maxPlayers
-        && data.memberUids[0] is string
-        && isValidId(data.memberUids[0])
-        && isValidSeats(data.seats)
-        && isValidMatchObj(data.match)
-        && (!('adminControl' in data) || isValidAdminControl(data.adminControl))
+        && mem is list && mem.size() >= 1 && mem.size() <= mp && isValidId(mem[0])
         && (!('createdAt' in data) || data.createdAt == request.time || data.createdAt is timestamp)
         && (!('updatedAt' in data) || data.updatedAt == request.time || data.updatedAt is timestamp);
     }
 
+    function isValidRoom(data, roomId) {
+      return isValidRoomHeader(data, roomId)
+        && isValidSeats(data.seats)
+        && isValidMatchObj(data.match)
+        && (!('adminControl' in data) || isValidAdminControl(data.adminControl));
+    }
+
+    function isValidRoomCreate(data, roomId) {
+      let uid = request.auth.uid;
+      return data.hostUid == uid
+        && data.status == 'waiting'
+        && data.memberUids.size() == 1
+        && data.memberUids[0] == uid
+        && (!('prizeClaimedUids' in data) || data.prizeClaimedUids.size() == 0)
+        && isValidRoom(data, roomId);
+    }
+
+    function isValidRoomUpdate(inc, ext, roomId) {
+      let uid = request.auth.uid;
+      let diffKeys = inc.diff(ext).affectedKeys();
+      let extStatus = ext.status;
+      let incStatus = inc.status;
+      return isValidRoomHeader(inc, roomId)
+        && inc.roomCode == ext.roomCode
+        && inc.hostUid == ext.hostUid
+        && inc.gameMode == ext.gameMode
+        && inc.maxPlayers == ext.maxPlayers
+        && safeEntryFee(inc) == safeEntryFee(ext)
+        && (!('createdAt' in ext) || inc.createdAt == ext.createdAt)
+        && (!diffKeys.hasAny(['seats']) || isValidSeats(inc.seats))
+        && (!diffKeys.hasAny(['match']) || isValidMatchObj(inc.match))
+        && (!diffKeys.hasAny(['adminControl']) || isValidAdminControl(inc.adminControl))
+        && (
+          (
+            extStatus == 'waiting'
+            && incStatus == 'waiting'
+            && diffKeys.hasOnly(['seats', 'updatedAt'])
+            && uid in ext.memberUids
+            && preservesExistingSeatsOnJoin(inc.seats, ext.seats)
+          )
+          ||
+          (
+            extStatus == 'waiting'
+            && incStatus == 'waiting'
+            && diffKeys.hasOnly(['memberUids', 'seats', 'updatedAt'])
+            && !(uid in ext.memberUids)
+            && ext.memberUids.size() < ext.maxPlayers
+            && inc.memberUids.size() == ext.memberUids.size() + 1
+            && uid in inc.memberUids
+            && inc.memberUids.hasAll(ext.memberUids)
+            && preservesExistingSeatsOnJoin(inc.seats, ext.seats)
+            && isNotBlocked()
+          )
+          ||
+          (
+            extStatus == 'waiting'
+            && incStatus == 'waiting'
+            && diffKeys.hasOnly(['memberUids', 'seats', 'updatedAt'])
+            && uid in ext.memberUids
+            && uid != ext.hostUid
+            && !(uid in inc.memberUids)
+            && inc.memberUids.size() == ext.memberUids.size() - 1
+            && ext.memberUids.hasAll(inc.memberUids)
+            && onlyRemovesSelfSeatOnLeave(inc.seats, ext.seats, uid)
+          )
+          ||
+          (
+            extStatus == 'waiting'
+            && incStatus == 'playing'
+            && diffKeys.hasOnly(['status', 'seats', 'match', 'updatedAt'])
+            && uid == ext.hostUid
+            && ext.memberUids.size() >= 2
+            && isNotBlocked()
+          )
+          ||
+          (
+            extStatus == 'playing'
+            && (incStatus == 'playing' || incStatus == 'finished')
+            && diffKeys.hasOnly(['status', 'match', 'updatedAt'])
+            && uid in ext.memberUids
+            && ext.seats[ext.match.activeOrder[ext.match.currentTurnIndex]].uid == uid
+            && isNotBlocked()
+          )
+          ||
+          (
+            extStatus == 'finished'
+            && incStatus == 'finished'
+            && diffKeys.hasOnly(['prizeClaimedUids', 'updatedAt'])
+            && uid in ext.memberUids
+            && isRoomWinner(ext, uid)
+            && (!('prizeClaimedUids' in ext) || !(uid in ext.prizeClaimedUids))
+            && 'prizeClaimedUids' in inc
+            && inc.prizeClaimedUids.size() == safeClaimedCount(ext) + 1
+            && uid in inc.prizeClaimedUids
+            && (!('prizeClaimedUids' in ext) || inc.prizeClaimedUids.hasAll(ext.prizeClaimedUids))
+          )
+          ||
+          (
+            diffKeys.hasOnly(['adminControl', 'updatedAt'])
+            && (isAdmin() || (isActiveSubAdmin() && ext.hostUid == uid))
+          )
+        );
+    }
+
     function isValidLiveSession(data, userId) {
-      return data.keys().hasAll([
-          'uid',
-          'displayName',
-          'gameType',
-          'gameMode',
-          'status',
-          'seats',
-          'match',
-          'updatedAt'
-        ])
+      return data.size() >= 8
+        && data.size() <= 10
         && data.keys().hasOnly([
           'uid',
           'displayName',
@@ -511,47 +523,6 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (
-            isAdmin()
-            && incoming().diff(existing()).addedKeys().hasOnly([
-              'uid',
-              'displayName',
-              'accountHandle',
-              'matchesPlayed',
-              'wins',
-              'coins',
-              'activeStake',
-              'role',
-              'isBlocked',
-              'isOnline',
-              'subAdminUntil',
-              'devicePlatform',
-              'userAgent',
-              'lastLoginAt',
-              'diceRule',
-              'consumedDiceSeq',
-              'updatedAt'
-            ])
-            && incoming().diff(existing()).changedKeys().hasOnly([
-              'displayName',
-              'accountHandle',
-              'matchesPlayed',
-              'wins',
-              'coins',
-              'activeStake',
-              'role',
-              'isBlocked',
-              'isOnline',
-              'subAdminUntil',
-              'devicePlatform',
-              'userAgent',
-              'lastLoginAt',
-              'diceRule',
-              'consumedDiceSeq',
-              'updatedAt'
-            ])
-          )
-          ||
-          (
             isOwner(userId)
             && existing().get('isBlocked', false) != true
             && incoming().matchesPlayed >= safeMatchesPlayed(existing())
@@ -593,6 +564,47 @@ service cloud.firestore {
               'updatedAt'
             ])
           )
+          ||
+          (
+            isAdmin()
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'uid',
+              'displayName',
+              'accountHandle',
+              'matchesPlayed',
+              'wins',
+              'coins',
+              'activeStake',
+              'role',
+              'isBlocked',
+              'isOnline',
+              'subAdminUntil',
+              'devicePlatform',
+              'userAgent',
+              'lastLoginAt',
+              'diceRule',
+              'consumedDiceSeq',
+              'updatedAt'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
+              'displayName',
+              'accountHandle',
+              'matchesPlayed',
+              'wins',
+              'coins',
+              'activeStake',
+              'role',
+              'isBlocked',
+              'isOnline',
+              'subAdminUntil',
+              'devicePlatform',
+              'userAgent',
+              'lastLoginAt',
+              'diceRule',
+              'consumedDiceSeq',
+              'updatedAt'
+            ])
+          )
         );
       allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
     }
@@ -614,14 +626,14 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow create: if isValidId(requestId)
         && isSignedIn()
-        && isNotBlocked()
         && isValidCoinRequest(incoming(), requestId)
         && incoming().uid == request.auth.uid
         && incoming().status == 'pending'
         && incoming().adminNote == ''
         && incoming().reviewedBy == ''
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isNotBlocked();
       allow update: if isValidId(requestId)
         && isAdmin()
         && isValidCoinRequest(incoming(), requestId)
@@ -649,14 +661,14 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow create: if isValidId(requestId)
         && isSignedIn()
-        && isNotBlocked()
         && isValidWithdrawRequest(incoming(), requestId)
         && incoming().uid == request.auth.uid
         && incoming().status == 'pending'
         && incoming().adminNote == ''
         && incoming().reviewedBy == ''
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isNotBlocked();
       allow update: if isValidId(requestId)
         && isAdmin()
         && isValidWithdrawRequest(incoming(), requestId)
@@ -699,95 +711,14 @@ service cloud.firestore {
           || (isActiveSubAdmin() && resource.data.hostUid == request.auth.uid)
         );
 
-      allow create: if isValidRoomCode(roomId)
-        && isSignedIn()
-        && isNotBlocked()
-        && isValidRoom(incoming(), roomId)
-        && incoming().hostUid == request.auth.uid
-        && incoming().status == 'waiting'
-        && incoming().memberUids.size() == 1
-        && incoming().memberUids[0] == request.auth.uid
-        && (!('prizeClaimedUids' in incoming()) || incoming().prizeClaimedUids.size() == 0);
+      allow create: if isSignedIn()
+        && isValidRoomCode(roomId)
+        && isValidRoomCreate(incoming(), roomId)
+        && isNotBlocked();
 
-      allow update: if isValidRoomCode(roomId)
-        && isSignedIn()
-        && isValidRoom(incoming(), roomId)
-        && incoming().roomCode == existing().roomCode
-        && incoming().hostUid == existing().hostUid
-        && incoming().gameMode == existing().gameMode
-        && incoming().maxPlayers == existing().maxPlayers
-        && safeEntryFee(incoming()) == safeEntryFee(existing())
-        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
-        && (
-          (
-            isNotBlocked()
-            && existing().status == 'waiting'
-            && incoming().status == 'waiting'
-            && !(request.auth.uid in existing().memberUids)
-            && existing().memberUids.size() < existing().maxPlayers
-            && incoming().memberUids.size() == existing().memberUids.size() + 1
-            && request.auth.uid in incoming().memberUids
-            && incoming().memberUids.hasAll(existing().memberUids)
-            && preservesExistingSeatsOnJoin(incoming().seats, existing().seats)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'seats', 'updatedAt'])
-          )
-          ||
-          (
-            existing().status == 'waiting'
-            && incoming().status == 'waiting'
-            && request.auth.uid in existing().memberUids
-            && request.auth.uid != existing().hostUid
-            && !(request.auth.uid in incoming().memberUids)
-            && incoming().memberUids.size() == existing().memberUids.size() - 1
-            && existing().memberUids.hasAll(incoming().memberUids)
-            && onlyRemovesSelfSeatOnLeave(incoming().seats, existing().seats, request.auth.uid)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'seats', 'updatedAt'])
-          )
-          ||
-          (
-            existing().status == 'waiting'
-            && incoming().status == 'waiting'
-            && request.auth.uid in existing().memberUids
-            && preservesExistingSeatsOnJoin(incoming().seats, existing().seats)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['seats', 'updatedAt'])
-          )
-          ||
-          (
-            isNotBlocked()
-            && existing().status == 'waiting'
-            && incoming().status == 'playing'
-            && request.auth.uid == existing().hostUid
-            && existing().memberUids.size() >= 2
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seats', 'match', 'updatedAt'])
-          )
-          ||
-          (
-            isNotBlocked()
-            && existing().status == 'playing'
-            && (incoming().status == 'playing' || incoming().status == 'finished')
-            && request.auth.uid in existing().memberUids
-            && existing().seats[existing().match.activeOrder[existing().match.currentTurnIndex]].uid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'match', 'updatedAt'])
-          )
-          ||
-          (
-            existing().status == 'finished'
-            && incoming().status == 'finished'
-            && request.auth.uid in existing().memberUids
-            && isRoomWinner(existing(), request.auth.uid)
-            && (!('prizeClaimedUids' in existing()) || !(request.auth.uid in existing().prizeClaimedUids))
-            && 'prizeClaimedUids' in incoming()
-            && incoming().prizeClaimedUids.size() == safeClaimedCount(existing()) + 1
-            && request.auth.uid in incoming().prizeClaimedUids
-            && (!('prizeClaimedUids' in existing()) || incoming().prizeClaimedUids.hasAll(existing().prizeClaimedUids))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['prizeClaimedUids', 'updatedAt'])
-          )
-          ||
-          (
-            (isAdmin() || (isActiveSubAdmin() && existing().hostUid == request.auth.uid))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['adminControl', 'updatedAt'])
-          )
-        );
+      allow update: if isSignedIn()
+        && isValidRoomCode(roomId)
+        && isValidRoomUpdate(incoming(), existing(), roomId);
 
       allow delete: if isValidRoomCode(roomId)
         && isSignedIn()
@@ -800,13 +731,13 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isValidId(userId)
         && isOwner(userId)
-        && isNotBlocked()
-        && isValidLiveSession(incoming(), userId);
+        && isValidLiveSession(incoming(), userId)
+        && isNotBlocked();
       allow update: if isValidId(userId)
         && isOwner(userId)
-        && isNotBlocked()
         && isValidLiveSession(incoming(), userId)
-        && incoming().uid == existing().uid;
+        && incoming().uid == existing().uid
+        && isNotBlocked();
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
     }
   }
