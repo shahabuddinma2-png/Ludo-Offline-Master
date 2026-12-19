@@ -380,90 +380,81 @@ service cloud.firestore {
         && isValidRoom(data, roomId);
     }
 
-    function isValidRoomUpdate(inc, ext, roomId) {
+    function isValidRoomStartUpdate(inc, ext, uid, diffKeys) {
+      return diffKeys.hasOnly(['status', 'seats', 'match', 'updatedAt'])
+        && uid == ext.hostUid
+        && ext.memberUids.size() >= 2
+        && (!diffKeys.hasAny(['seats']) || isValidSeats(inc.seats))
+        && (!diffKeys.hasAny(['match']) || isValidMatchObj(inc.match))
+        && isNotBlocked();
+    }
+
+    function isValidRoomWaitingUpdate(inc, ext, uid, diffKeys) {
+      let extMem = ext.memberUids;
+      let incMem = inc.memberUids;
+      return (
+          diffKeys.hasOnly(['seats', 'updatedAt'])
+          && uid in extMem
+          && preservesExistingSeatsOnJoin(inc.seats, ext.seats)
+          && isValidSeats(inc.seats)
+        )
+        || (
+          diffKeys.hasOnly(['memberUids', 'seats', 'updatedAt'])
+          && (
+            (
+              !(uid in extMem)
+              && extMem.size() < ext.maxPlayers
+              && incMem.size() == extMem.size() + 1
+              && uid in incMem
+              && incMem.hasAll(extMem)
+              && preservesExistingSeatsOnJoin(inc.seats, ext.seats)
+              && isValidSeats(inc.seats)
+              && isNotBlocked()
+            )
+            || (
+              uid in extMem
+              && uid != ext.hostUid
+              && !(uid in incMem)
+              && incMem.size() == extMem.size() - 1
+              && extMem.hasAll(incMem)
+              && onlyRemovesSelfSeatOnLeave(inc.seats, ext.seats, uid)
+              && isValidSeats(inc.seats)
+            )
+          )
+        );
+    }
+
+    function isValidRoomUpdate(inc, ext, _roomId) {
       let uid = request.auth.uid;
       let diffKeys = inc.diff(ext).affectedKeys();
       let extStatus = ext.status;
       let incStatus = inc.status;
-      return isValidRoomHeader(inc, roomId)
-        && inc.roomCode == ext.roomCode
-        && inc.hostUid == ext.hostUid
-        && inc.gameMode == ext.gameMode
-        && inc.maxPlayers == ext.maxPlayers
-        && safeEntryFee(inc) == safeEntryFee(ext)
-        && (!('createdAt' in ext) || inc.createdAt == ext.createdAt)
-        && (!diffKeys.hasAny(['seats']) || isValidSeats(inc.seats))
-        && (!diffKeys.hasAny(['match']) || isValidMatchObj(inc.match))
-        && (!diffKeys.hasAny(['adminControl']) || isValidAdminControl(inc.adminControl))
+      return (!('updatedAt' in inc) || inc.updatedAt == request.time || inc.updatedAt is timestamp)
         && (
-          (
-            extStatus == 'waiting'
-            && incStatus == 'waiting'
-            && diffKeys.hasOnly(['seats', 'updatedAt'])
-            && uid in ext.memberUids
-            && preservesExistingSeatsOnJoin(inc.seats, ext.seats)
-          )
-          ||
-          (
-            extStatus == 'waiting'
-            && incStatus == 'waiting'
-            && diffKeys.hasOnly(['memberUids', 'seats', 'updatedAt'])
-            && !(uid in ext.memberUids)
-            && ext.memberUids.size() < ext.maxPlayers
-            && inc.memberUids.size() == ext.memberUids.size() + 1
-            && uid in inc.memberUids
-            && inc.memberUids.hasAll(ext.memberUids)
-            && preservesExistingSeatsOnJoin(inc.seats, ext.seats)
-            && isNotBlocked()
-          )
-          ||
-          (
-            extStatus == 'waiting'
-            && incStatus == 'waiting'
-            && diffKeys.hasOnly(['memberUids', 'seats', 'updatedAt'])
-            && uid in ext.memberUids
-            && uid != ext.hostUid
-            && !(uid in inc.memberUids)
-            && inc.memberUids.size() == ext.memberUids.size() - 1
-            && ext.memberUids.hasAll(inc.memberUids)
-            && onlyRemovesSelfSeatOnLeave(inc.seats, ext.seats, uid)
-          )
-          ||
-          (
-            extStatus == 'waiting'
-            && incStatus == 'playing'
-            && diffKeys.hasOnly(['status', 'seats', 'match', 'updatedAt'])
-            && uid == ext.hostUid
-            && ext.memberUids.size() >= 2
-            && isNotBlocked()
-          )
-          ||
-          (
-            extStatus == 'playing'
-            && (incStatus == 'playing' || incStatus == 'finished')
+          (diffKeys.hasOnly(['adminControl', 'updatedAt'])
+            && (!('adminControl' in inc) || isValidAdminControl(inc.adminControl))
+            && (isAdmin() || (isActiveSubAdmin() && ext.hostUid == uid)))
+          || (extStatus == 'waiting' && incStatus == 'playing'
+            && isValidRoomStartUpdate(inc, ext, uid, diffKeys))
+          || (extStatus == 'waiting' && incStatus == 'waiting'
+            && isValidRoomWaitingUpdate(inc, ext, uid, diffKeys))
+          || (extStatus == 'playing' && (incStatus == 'playing' || incStatus == 'finished')
             && diffKeys.hasOnly(['status', 'match', 'updatedAt'])
             && uid in ext.memberUids
             && ext.seats[ext.match.activeOrder[ext.match.currentTurnIndex]].uid == uid
-            && isNotBlocked()
-          )
-          ||
-          (
-            extStatus == 'finished'
-            && incStatus == 'finished'
+            && (!diffKeys.hasAny(['match']) || isValidMatchObj(inc.match))
+            && isNotBlocked())
+          || (extStatus == 'finished' && incStatus == 'finished'
             && diffKeys.hasOnly(['prizeClaimedUids', 'updatedAt'])
             && uid in ext.memberUids
             && isRoomWinner(ext, uid)
             && (!('prizeClaimedUids' in ext) || !(uid in ext.prizeClaimedUids))
             && 'prizeClaimedUids' in inc
+            && inc.prizeClaimedUids is list
+            && inc.prizeClaimedUids.size() <= 4
             && inc.prizeClaimedUids.size() == safeClaimedCount(ext) + 1
             && uid in inc.prizeClaimedUids
-            && (!('prizeClaimedUids' in ext) || inc.prizeClaimedUids.hasAll(ext.prizeClaimedUids))
-          )
-          ||
-          (
-            diffKeys.hasOnly(['adminControl', 'updatedAt'])
-            && (isAdmin() || (isActiveSubAdmin() && ext.hostUid == uid))
-          )
+            && (!('prizeClaimedUids' in ext) || inc.prizeClaimedUids.hasAll(ext.prizeClaimedUids)))
         );
     }
 
